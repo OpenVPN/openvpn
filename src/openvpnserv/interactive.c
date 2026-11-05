@@ -4048,7 +4048,9 @@ CreateClientPipeInstance(VOID)
     if (!ConvertStringSecurityDescriptorToSecurityDescriptor(sddlString, SDDL_REVISION_1, &sd,
                                                              NULL))
     {
-        MsgToEventLog(M_SYSERR, L"ConvertStringSecurityDescriptorToSecurityDescriptor failed.");
+        DWORD error =
+            MsgToEventLog(M_SYSERR, L"ConvertStringSecurityDescriptorToSecurityDescriptor failed.");
+        SetLastError(error);
         return INVALID_HANDLE_VALUE;
     }
 
@@ -4087,14 +4089,15 @@ CreateClientPipeInstance(VOID)
                                &sa);
     }
 
-    LocalFree(sd);
-
     if (pipe == INVALID_HANDLE_VALUE)
     {
-        MsgToEventLog(M_SYSERR, L"Could not create named pipe");
+        DWORD error = MsgToEventLog(M_SYSERR, L"Could not create named pipe");
+        LocalFree(sd);
+        SetLastError(error);
         return INVALID_HANDLE_VALUE;
     }
 
+    LocalFree(sd);
     return pipe;
 }
 
@@ -4259,6 +4262,7 @@ ServiceStartInteractive(DWORD dwArgc, LPWSTR *lpszArgv)
     pipe = CreateClientPipeInstance();
     if (pipe == INVALID_HANDLE_VALUE)
     {
+        error = GetLastError();
         goto out;
     }
 
