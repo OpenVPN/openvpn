@@ -483,10 +483,7 @@ print_status(struct context *c, struct status_output *so)
 
     if (dco_enabled(&c->options))
     {
-        if (dco_get_peer_stats(c, true) < 0)
-        {
-            return;
-        }
+        dco_get_peer_stats(c, true);
     }
 
     status_printf(so, "OpenVPN STATISTICS");
