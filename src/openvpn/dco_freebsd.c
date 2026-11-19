@@ -907,7 +907,11 @@ retry:
 int
 dco_get_peer_stats(struct context *c, const bool raise_sigusr1_on_err)
 {
-    ASSERT(c->c2.tls_multi);
+    /* tls_multi is NULL during a restart */
+    if (!c->c2.tls_multi)
+    {
+        return -EINVAL;
+    }
     msg(D_DCO_DEBUG, "%s: peer-id %d", __func__, c->c2.tls_multi->dco_peer_id);
 
     if (c->c2.tls_multi->dco_peer_id < 0)
