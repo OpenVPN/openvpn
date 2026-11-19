@@ -1276,7 +1276,8 @@ nla_put_failure:
 int
 dco_get_peer_stats(struct context *c, const bool raise_sigusr1_on_err)
 {
-    if (!c->c1.tuntap || c->c1.tuntap->dco.ifindex == 0)
+    /* tls_multi is NULL during a restart, while a persisted tun is still around */
+    if (!c->c1.tuntap || c->c1.tuntap->dco.ifindex == 0 || !c->c2.tls_multi)
     {
         return -1;
     }

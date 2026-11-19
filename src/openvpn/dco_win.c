@@ -898,7 +898,8 @@ dco_get_peer_stats(struct context *c, const bool raise_sigusr1_on_err)
 {
     const struct tuntap *tt = c->c1.tuntap;
 
-    if (!tuntap_defined(tt))
+    /* tls_multi is NULL during a restart, while a persisted tun is still around */
+    if (!tuntap_defined(tt) || !c->c2.tls_multi)
     {
         return -1;
     }
