@@ -2553,11 +2553,15 @@ GetNrptExcludeData(PCWSTR search_domains, nrpt_exclude_data_t *data, size_t data
         /* Get the IPv4 DNS servers */
         DWORD v4_addrs_size = sizeof(data[0].addresses);
         err = GetItfDnsServersV4(v4_itf, data[i].addresses, &v4_addrs_size);
-        if (err && err != ERROR_FILE_NOT_FOUND)
+        if (err)
         {
-            MsgToEventLog(M_SYSERR, L"%S: could not read interface %s v4 name servers (%ld)",
-                          __func__, itf_guid, err);
-            goto next_itf;
+            if (err != ERROR_FILE_NOT_FOUND)
+            {
+                MsgToEventLog(M_SYSERR, L"%S: could not read interface %s v4 name servers (%ld)",
+                              __func__, itf_guid, err);
+            }
+            data[i].addresses[0] = '\0';
+            v4_addrs_size = 0;
         }
 
         /* Get the IPv6 DNS servers, if there's space left */
@@ -2566,19 +2570,21 @@ GetNrptExcludeData(PCWSTR search_domains, nrpt_exclude_data_t *data, size_t data
         if (v6_addrs_size > NRPT_ADDR_SIZE)
         {
             HKEY v6_itf;
-            if (RegOpenKeyExW(v6_itfs, itf_guid, 0, KEY_READ, &v6_itf) != NO_ERROR)
+            err = RegOpenKeyExW(v6_itfs, itf_guid, 0, KEY_READ, &v6_itf);
+            if (!err)
             {
-                MsgToEventLog(M_SYSERR, L"%S: could not open interface %s v6 registry key",
-                              __func__, itf_guid);
-                goto next_itf;
+                err = GetItfDnsServersV6(v6_itf, v6_addrs, &v6_addrs_size);
+                RegCloseKey(v6_itf);
             }
-            err = GetItfDnsServersV6(v6_itf, v6_addrs, &v6_addrs_size);
-            RegCloseKey(v6_itf);
-            if (err && err != ERROR_FILE_NOT_FOUND)
+            if (err)
             {
-                MsgToEventLog(M_SYSERR, L"%S: could not read interface %s v6 name servers (%ld)",
-                              __func__, itf_guid, err);
-                goto next_itf;
+                if (err != ERROR_FILE_NOT_FOUND)
+                {
+                    MsgToEventLog(M_SYSERR, L"%S: could not read interface %s v6 name servers (%ld)",
+                                  __func__, itf_guid, err);
+                }
+                v6_addrs[0] = '\0';
+                v6_addrs_size = 0;
             }
             if (v4_addrs_size && v6_addrs_size)
             {
