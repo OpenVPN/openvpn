@@ -2244,7 +2244,12 @@ GetItfDnsServersV6(HKEY itf_key, PSTR addrs, PDWORD size)
         {
             if (i != 0)
             {
-                /* Add separator */
+                /* Add separator, if there is room for more than the terminator */
+                if (s < 2)
+                {
+                    *size = 0;
+                    return ERROR_MORE_DATA;
+                }
                 *pos++ = ',';
                 s--;
             }
