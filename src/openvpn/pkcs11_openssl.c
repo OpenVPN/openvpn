@@ -463,6 +463,7 @@ pkcs11_certificate_serial(pkcs11h_certificate_t certificate, char *serial, size_
     ret = 0;
 
 cleanup:
+    BIO_free(bio);
     X509_free(x509);
     x509 = NULL;
 
