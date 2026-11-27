@@ -183,6 +183,7 @@ find_adapters(_In_ MSIHANDLE hInstall, _In_z_ LPCWSTR szzHardwareIDs,
         }
 
         free(pAdapterAdresses);
+        pAdapterAdresses = NULL;
         if (ulResult != ERROR_BUFFER_OVERFLOW)
         {
             SetLastError(
@@ -192,6 +193,12 @@ find_adapters(_In_ MSIHANDLE hInstall, _In_z_ LPCWSTR szzHardwareIDs,
             uiResult = ulResult;
             goto cleanup_pAdapterList;
         }
+    }
+    if (pAdapterAdresses == NULL)
+    {
+        msg(M_NONFATAL, "%s: GetAdaptersAddresses() kept overflowing", __FUNCTION__);
+        uiResult = ERROR_BUFFER_OVERFLOW;
+        goto cleanup_pAdapterList;
     }
 
     /* Count adapters. */
