@@ -328,9 +328,9 @@ openvpn_main(int argc, char *argv[])
             } while (signal_reset(c.sig, SIGUSR1) == SIGUSR1);
 
             env_set_destroy(c.es);
+            uninit_early(&c);
             uninit_options(&c.options);
             gc_reset(&c.gc);
-            uninit_early(&c);
         } while (signal_reset(c.sig, SIGHUP) == SIGHUP);
     }
 
