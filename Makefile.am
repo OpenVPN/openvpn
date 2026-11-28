@@ -42,7 +42,6 @@ CLEANFILES = \
 
 EXTRA_DIST = \
 	contrib \
-	debug \
 	ltrc.inc \
 	CMakeLists.txt \
 	CMakePresets.json \

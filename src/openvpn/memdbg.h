@@ -26,20 +26,15 @@
 /*
  * Valgrind debugging support.
  *
- * Valgrind is a great tool for debugging memory issues,
- * though it seems to generate a lot of warnings in OpenSSL
- * about uninitialized data. To silence these warnings,
- * I've put together a suppressions file
- * in debug/valgrind-suppress.
+ * Valgrind is a great tool for debugging memory issues.
  *
- * Also, grep for VALGRIND_MAKE_READABLE in the OpenVPN source.
+ * Grep for VALGRIND_MAKE_READABLE in the OpenVPN source.
  * Because valgrind thinks that some of the data passed from
  * OpenSSL back to OpenVPN is tainted due to being sourced
  * from uninitialized data, we need to untaint it before use --
  * otherwise we will get a lot of useless warnings.
  *
- *   valgrind --tool=memcheck --error-limit=no --suppressions=debug/valgrind-suppress
- * --gen-suppressions=yes ./openvpn ...
+ *   valgrind --tool=memcheck --error-limit=no --gen-suppressions=yes ./openvpn ...
  */
 
 #ifdef USE_VALGRIND
