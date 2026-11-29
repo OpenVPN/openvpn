@@ -234,28 +234,22 @@ env_set_print(msglvl_t msglevel, const struct env_set *es)
     }
 }
 
-void
-env_set_write_file(const char *path, const struct env_set *es)
+struct buffer
+env_set_write_buffer(const struct env_set *es, struct gc_arena *gc)
 {
-    FILE *fp = platform_fopen(path, "w");
-    if (!fp)
+    size_t size = 0;
+    for (const struct env_item *e = es ? es->list : NULL; e; e = e->next)
     {
-        msg(M_ERR, "could not write env set to '%s'", path);
-        return;
+        size += strlen(e->string) + 1;
     }
 
-    if (es)
+    struct buffer buf = alloc_buf_gc(size, gc);
+    for (const struct env_item *e = es ? es->list : NULL; e; e = e->next)
     {
-        const struct env_item *item = es->list;
-        while (item)
-        {
-            fputs(item->string, fp);
-            fputc('\n', fp);
-            item = item->next;
-        }
+        ASSERT(buf_write(&buf, e->string, strlen(e->string) + 1));
     }
 
-    fclose(fp);
+    return buf;
 }
 
 void
