@@ -57,10 +57,6 @@
 
 static int ovpn_get_mcast_id(dco_context_t *dco);
 
-void dco_check_key_ctx(const struct key_ctx_bi *key);
-
-typedef int (*ovpn_nl_cb)(struct nl_msg *msg, void *arg);
-
 /**
  * @brief resolves the netlink ID for ovpn-dco
  *
