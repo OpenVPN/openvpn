@@ -1323,10 +1323,6 @@ key_source_print(const struct key_source *k, const char *prefix)
 {
     struct gc_arena gc = gc_new();
 
-    VALGRIND_MAKE_READABLE((void *)k->pre_master, sizeof(k->pre_master));
-    VALGRIND_MAKE_READABLE((void *)k->random1, sizeof(k->random1));
-    VALGRIND_MAKE_READABLE((void *)k->random2, sizeof(k->random2));
-
     dmsg(D_SHOW_KEY_SOURCE, "%s pre_master: %s", prefix,
          format_hex(k->pre_master, sizeof(k->pre_master), 0, &gc));
     dmsg(D_SHOW_KEY_SOURCE, "%s random1: %s", prefix,
@@ -1379,7 +1375,6 @@ openvpn_PRF(const uint8_t *secret, size_t secret_len, const char *label, const u
     buf_clear(&seed);
     free_buf(&seed);
 
-    VALGRIND_MAKE_READABLE((void *)output, output_len);
     return ret;
 }
 

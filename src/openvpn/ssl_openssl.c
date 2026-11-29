@@ -2158,8 +2158,6 @@ bio_read(BIO *bio, struct buffer *buf, const char *desc)
      */
     int i = BIO_read(bio, BPTR(buf), (int)BCAP(buf));
 
-    VALGRIND_MAKE_READABLE((void *)&i, sizeof(i));
-
 #ifdef BIO_DEBUG
     bio_debug_data("read", bio, BPTR(buf), i, desc);
 #endif
@@ -2184,7 +2182,6 @@ bio_read(BIO *bio, struct buffer *buf, const char *desc)
         dmsg(D_HANDSHAKE_VERBOSE, "BIO read %s %d bytes", desc, i);
         buf->len = i;
         ret = 1;
-        VALGRIND_MAKE_READABLE((void *)BPTR(buf), BLEN(buf));
     }
     return ret;
 }

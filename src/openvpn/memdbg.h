@@ -28,20 +28,12 @@
  *
  * Valgrind is a great tool for debugging memory issues.
  *
- * Grep for VALGRIND_MAKE_READABLE in the OpenVPN source.
- * Because valgrind thinks that some of the data passed from
- * OpenSSL back to OpenVPN is tainted due to being sourced
- * from uninitialized data, we need to untaint it before use --
- * otherwise we will get a lot of useless warnings.
- *
  *   valgrind --tool=memcheck --error-limit=no --gen-suppressions=yes ./openvpn ...
  */
 
 #ifdef USE_VALGRIND
 #include <valgrind/memcheck.h>
 #endif
-
-#define VALGRIND_MAKE_READABLE(addr, len)
 
 /*
  * Force buffers to be zeroed after allocation.
