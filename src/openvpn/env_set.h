@@ -88,12 +88,17 @@ const char *env_set_get(const struct env_set *es, const char *name);
 void env_set_print(msglvl_t msglevel, const struct env_set *es);
 
 /**
- * Write a struct env_set to a file. Each item on one line.
+ * Write the items of an env set into a buffer
  *
- * @param path  The filepath to write to.
- * @param es    Pointer to the env_set to write.
+ * The items are written as NUL terminated name=value strings, one after
+ * the other.
+ *
+ * @param  es       env set to write
+ * @param  gc       gc arena to allocate the buffer from
+ *
+ * @return struct buffer containing the items
  */
-void env_set_write_file(const char *path, const struct env_set *es);
+struct buffer env_set_write_buffer(const struct env_set *es, struct gc_arena *gc);
 
 void env_set_inherit(struct env_set *es, const struct env_set *src);
 

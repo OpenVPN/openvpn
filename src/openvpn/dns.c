@@ -587,23 +587,113 @@ updown_env_set(bool up, const struct dns_options *o, const struct tuntap *tt, st
     setenv_dns_options(o, es);
 }
 
-static int
-do_run_up_down_command(bool up, const char *vars_file, const struct dns_options *o,
-                       const struct tuntap *tt)
+/** Maximum size in bytes of the dns vars sent to the updown runner */
+#define DNS_VARS_MAX_SIZE (64 * 1024)
+
+/**
+ * Add dns vars received by the updown runner to an env set
+ *
+ * Every var must be a name=value pair. If anything is invalid, the vars
+ * are rejected as a whole.
+ *
+ * @param  vars     NUL terminated name=value strings, modified in place
+ * @param  size     size of @p vars in bytes
+ * @param  es       env set to add the vars to
+ *
+ * @return bool to indicate success or failure
+ */
+static bool
+dns_vars_setenv(char *vars, size_t size, struct env_set *es)
 {
-    struct gc_arena gc = gc_new();
+    if (size > 0 && vars[size - 1] != '\0')
+    {
+        return false;
+    }
+
+    const char *const end = vars + size;
+    char *var = vars;
+    while (var < end)
+    {
+        const size_t var_size = strlen(var);
+        char *next = var + var_size + 1;
+        char *eq = memchr(var, '=', var_size);
+        if (!eq)
+        {
+            return false;
+        }
+
+        *eq = '\0';
+        setenv_str(es, var, eq + 1);
+        var = next;
+    }
+
+    return true;
+}
+
+/**
+ * Read from a pipe until the requested amount of data has arrived
+ *
+ * @param  fd       file descriptor to read from
+ * @param  data     buffer to read into
+ * @param  size     number of bytes to read
+ *
+ * @return bool to indicate success or failure
+ */
+static bool
+read_pipe(int fd, void *data, size_t size)
+{
+    uint8_t *p = data;
+    while (size > 0)
+    {
+        const ssize_t len = read(fd, p, size);
+        if (len == -1 && errno == EINTR)
+        {
+            continue;
+        }
+        if (len < 1)
+        {
+            return false;
+        }
+        p += len;
+        size -= (size_t)len;
+    }
+    return true;
+}
+
+/**
+ * Write to a pipe until all data has been written
+ *
+ * @param  fd       file descriptor to write to
+ * @param  data     data to write
+ * @param  size     number of bytes to write
+ *
+ * @return bool to indicate success or failure
+ */
+static bool
+write_pipe(int fd, const void *data, size_t size)
+{
+    const uint8_t *p = data;
+    while (size > 0)
+    {
+        const ssize_t len = write(fd, p, size);
+        if (len == -1 && errno == EINTR)
+        {
+            continue;
+        }
+        if (len < 1)
+        {
+            return false;
+        }
+        p += len;
+        size -= (size_t)len;
+    }
+    return true;
+}
+
+static int
+do_run_up_down_command(const struct dns_options *o, const struct env_set *es)
+{
     struct argv argv = argv_new();
-    struct env_set *es = env_set_create(&gc);
-
-    if (vars_file)
-    {
-        setenv_str(es, "dns_vars_file", vars_file);
-    }
-    else
-    {
-        updown_env_set(up, o, tt, es);
-    }
-
     argv_printf(&argv, "%s", o->updown);
     argv_msg(M_INFO, &argv);
     int res;
@@ -616,13 +706,11 @@ do_run_up_down_command(bool up, const char *vars_file, const struct dns_options 
         res = openvpn_execve_check(&argv, es, S_EXITCODE, "WARNING: Failed running dns updown");
     }
     argv_free(&argv);
-    gc_free(&gc);
     return res;
 }
 
 static bool
-run_updown_runner(bool up, struct options *o, const struct tuntap *tt,
-                  struct dns_updown_runner_info *updown_runner)
+run_updown_runner(struct options *o, struct dns_updown_runner_info *updown_runner)
 {
     int dns_pipe_fd[2];
     int ack_pipe_fd[2];
@@ -675,55 +763,57 @@ run_updown_runner(bool up, struct options *o, const struct tuntap *tt,
         signal(SIGUSR2, SIG_IGN);
         signal(SIGPIPE, SIG_IGN);
 
+        char *vars = malloc(DNS_VARS_MAX_SIZE);
+        check_malloc_return(vars);
+
         while (1)
         {
-            char path[PATH_MAX];
+            uint32_t vars_size;
 
-            /* Block here until parent sends a path */
-            ssize_t rlen = read(dns_pipe_fd[0], &path, sizeof(path));
-            if (rlen < 1)
+            /* Block here until parent sends the dns vars */
+            if (!read_pipe(dns_pipe_fd[0], &vars_size, sizeof(vars_size)))
             {
-                if (rlen == -1 && errno == EINTR)
-                {
-                    continue;
-                }
-                close(dns_pipe_fd[0]);
-                close(ack_pipe_fd[1]);
-                exit(0);
+                break;
+            }
+            if (vars_size > DNS_VARS_MAX_SIZE)
+            {
+                msg(M_WARN, "dns updown: received dns vars are too large");
+                break;
+            }
+            if (!read_pipe(dns_pipe_fd[0], vars, vars_size))
+            {
+                break;
             }
 
-            path[sizeof(path) - 1] = '\0';
-            int res = do_run_up_down_command(up, path, &o->dns_options, tt);
-            platform_unlink(path);
+            int res = -1;
+            struct gc_arena gc = gc_new();
+            struct env_set *es = env_set_create(&gc);
+            if (dns_vars_setenv(vars, vars_size, es))
+            {
+                res = do_run_up_down_command(&o->dns_options, es);
+            }
+            else
+            {
+                msg(M_WARN, "dns updown: received invalid dns vars");
+            }
+            gc_free(&gc);
 
             /* Unblock parent process */
-            while (1)
+            if (!write_pipe(ack_pipe_fd[1], &res, sizeof(res)))
             {
-                ssize_t wlen = write(ack_pipe_fd[1], &res, sizeof(res));
-                if ((wlen == -1 && errno != EINTR) || wlen < (ssize_t)sizeof(res))
-                {
-                    /* Not much we can do about errors but exit */
-                    close(dns_pipe_fd[0]);
-                    close(ack_pipe_fd[1]);
-                    exit(0);
-                }
-                else if (wlen == sizeof(res))
-                {
-                    break;
-                }
+                break;
             }
-
-            up = !up; /* do the opposite next time */
         }
+
+        /* Not much we can do about errors but exit */
+        free(vars);
+        close(dns_pipe_fd[0]);
+        close(ack_pipe_fd[1]);
+        exit(0);
     }
 
     return true;
 }
-
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wsign-conversion"
-#endif
 
 static void
 run_up_down_command(bool up, struct options *o, const struct tuntap *tt,
@@ -736,76 +826,45 @@ run_up_down_command(bool up, struct options *o, const struct tuntap *tt,
     }
 
     int status = -1;
+    struct gc_arena gc = gc_new();
+    struct env_set *es = env_set_create(&gc);
+    updown_env_set(up, dns, tt, es);
 
     if (!updown_runner->required)
     {
         /* Run dns updown directly */
-        status = do_run_up_down_command(up, NULL, dns, tt);
+        status = do_run_up_down_command(dns, es);
     }
     else
     {
-        if (updown_runner->pid < 1)
+        /* Need to set up privilege preserving child first */
+        if (updown_runner->pid < 1 && !run_updown_runner(o, updown_runner))
         {
-            /* Need to set up privilege preserving child first */
-            if (!run_updown_runner(up, o, tt, updown_runner))
-            {
-                return;
-            }
+            gc_free(&gc);
+            return;
         }
 
-        struct gc_arena gc = gc_new();
-        const char *dvf = platform_create_temp_file(o->tmp_dir, "dvf", &gc);
-        if (!dvf)
+        struct buffer vars = env_set_write_buffer(es, &gc);
+        const uint32_t vars_size = (uint32_t)BLEN(&vars);
+        if (BLEN(&vars) > DNS_VARS_MAX_SIZE)
         {
-            msg(M_ERR, "could not create dns vars file");
-            goto out_free;
+            msg(M_WARN, "dns vars exceed the maximum size");
         }
-
-        struct env_set *es = env_set_create(&gc);
-        updown_env_set(up, &o->dns_options, tt, es);
-        env_set_write_file(dvf, es);
-
-        int wfd = updown_runner->fds[1];
-        ssize_t dvf_size = strlen(dvf) + 1;
-        while (1)
+        else if (!write_pipe(updown_runner->fds[1], &vars_size, sizeof(vars_size))
+                 || !write_pipe(updown_runner->fds[1], BPTR(&vars), vars_size))
         {
-            ssize_t len = write(wfd, dvf, dvf_size);
-            if (len < dvf_size)
-            {
-                if (len == -1 && errno == EINTR)
-                {
-                    continue;
-                }
-                msg(M_WARN | M_ERRNO, "could not send dns vars filename");
-            }
-            break;
+            msg(M_WARN | M_ERRNO, "could not send dns vars");
         }
-
-        int rfd = updown_runner->fds[0];
-        while (1)
+        else if (!read_pipe(updown_runner->fds[0], &status, sizeof(status)))
         {
-            ssize_t len = read(rfd, &status, sizeof(status));
-            if (len < (ssize_t)sizeof(status))
-            {
-                if (len == -1 && errno == EINTR)
-                {
-                    continue;
-                }
-                msg(M_WARN | M_ERRNO, "could not receive dns updown status");
-            }
-            break;
+            msg(M_WARN | M_ERRNO, "could not receive dns updown status");
+            status = -1;
         }
-
-out_free:
-        gc_free(&gc);
     }
 
+    gc_free(&gc);
     msg(M_INFO, "dns %s command exited with status %d", up ? "up" : "down", status);
 }
-
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 #endif /* _WIN32 */
 

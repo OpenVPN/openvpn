@@ -48,6 +48,15 @@
   `--pkcs11-providers provider.dll`, need to be given with their full path,
   unless they are located in one of the directories listed above.
 
+* **`--dns-updown` commands no longer get a `dns_vars_file`**
+
+  When running with `--user`, OpenVPN used to pass the DNS settings to the
+  `--dns-updown` command in a temporary file named in the `dns_vars_file`
+  environment variable. The settings are now always passed as environment
+  variables, the same way as without `--user`. If your own `--dns-updown`
+  command sources `dns_vars_file`, you can remove that, the variable is no
+  longer set.
+
 ## Maintainer-visible changes
 
 - The configure-time option `--enable-debug` is no longer  available
