@@ -99,6 +99,360 @@ err_sock:
     return ret;
 }
 
+/* What the local kernel supports. It cannot change while we run, so the first
+ * caller resolves it and the rest just read it. */
+static unsigned int dco_caps = 0;
+static bool dco_caps_resolved = false;
+
+#if HAVE_DECL_CTRL_ATTR_OP_POLICY
+/*
+ * Netlink policy introspection: the ovpn module lives in the kernel, so the
+ * attributes it accepts may differ from what we were built against.
+ * CTRL_CMD_GETPOLICY says which attributes each command takes and of what type.
+ */
+
+/* One row per capability, all resolved from the same dump. A row can
+ * only ask for an attribute the dump reports: UNSPEC and REJECT ones never
+ * appear, and before Linux 7.4 neither do BE16/BE32 ones (b785f5c56fb3). */
+struct ovpn_cap_req
+{
+    uint16_t cmd;
+    uint16_t nested_attr; /* 0 if target_attr is not nested */
+    uint16_t target_attr;
+    int expected_type;
+};
+
+/** the outcome of resolving one capability requirement */
+enum ovpn_cap_status
+{
+    OVPN_CAP_UNKNOWN,     /**< the question could not be asked */
+    OVPN_CAP_SUPPORTED,   /**< the kernel accepts the attribute */
+    OVPN_CAP_UNSUPPORTED, /**< the kernel answered, and does not accept it */
+};
+
+/* The command map is kept with the policies under this index: there `id` is a
+ * command and `nested` the policy of its doit. -1 means "not reported". */
+#define OVPN_CAP_CMD_MAP (-2)
+
+/* ovpn on Linux 7.3 reports 77 links */
+#define OVPN_CAP_INITIAL_LINKS 128
+
+/* inside `policy`, attribute `id` has type `type` and, if nested, is
+ * validated by policy `nested` */
+struct ovpn_cap_link
+{
+    int policy;
+    uint16_t id;
+    int type;
+    int nested;
+};
+
+struct ovpn_cap_query
+{
+    struct ovpn_cap_link *links;
+    size_t n_links;
+    size_t max_links;
+
+    bool cmd_map; /* the dump carried a command map */
+    int err;      /* a message we could not parse, or no memory to record it */
+};
+
+static struct nla_policy ovpn_cap_ctrl_policy[CTRL_ATTR_MAX + 1] = {
+    [CTRL_ATTR_POLICY] = { .type = NLA_NESTED },
+    [CTRL_ATTR_OP_POLICY] = { .type = NLA_NESTED },
+};
+
+static struct nla_policy ovpn_cap_op_policy[CTRL_ATTR_POLICY_DUMP_MAX + 1] = {
+    [CTRL_ATTR_POLICY_DO] = { .type = NLA_U32 },
+};
+
+static struct nla_policy ovpn_cap_attr_policy[NL_POLICY_TYPE_ATTR_MAX + 1] = {
+    [NL_POLICY_TYPE_ATTR_TYPE] = { .type = NLA_U32 },
+    [NL_POLICY_TYPE_ATTR_POLICY_IDX] = { .type = NLA_U32 },
+};
+
+static int
+ovpn_cap_add_link(struct ovpn_cap_query *query, int policy, uint16_t id, int type, int nested)
+{
+    if (query->n_links == query->max_links)
+    {
+        size_t max_links = query->max_links ? 2 * query->max_links : OVPN_CAP_INITIAL_LINKS;
+        struct ovpn_cap_link *links = realloc(query->links, max_links * sizeof(*links));
+        if (!links)
+        {
+            return -NLE_NOMEM;
+        }
+
+        query->links = links;
+        query->max_links = max_links;
+    }
+
+    query->links[query->n_links++] = (struct ovpn_cap_link){ policy, id, type, nested };
+
+    return 0;
+}
+
+static const struct ovpn_cap_link *
+ovpn_cap_find(const struct ovpn_cap_query *query, int policy, uint16_t id)
+{
+    for (size_t i = 0; i < query->n_links; i++)
+    {
+        if (query->links[i].policy == policy && query->links[i].id == id)
+        {
+            return &query->links[i];
+        }
+    }
+
+    return NULL;
+}
+
+/*
+ * One message of the dump carries either the command map or a slice of one
+ * policy. Everything is recorded and the chain is followed only once the
+ * dump is complete, so the order of the messages does not matter.
+ */
+static int
+ovpn_cap_query_cb(struct nl_msg *msg, void *arg)
+{
+    struct ovpn_cap_query *query = arg;
+    struct nlattr *tb[CTRL_ATTR_MAX + 1];
+    const struct genlmsghdr *ghdr = nlmsg_data(nlmsg_hdr(msg));
+
+    query->err = nla_parse(tb, CTRL_ATTR_MAX, genlmsg_attrdata(ghdr, 0),
+                           genlmsg_attrlen(ghdr, 0), ovpn_cap_ctrl_policy);
+    if (query->err)
+    {
+        return NL_STOP;
+    }
+
+    /* CTRL_ATTR_OP_POLICY: which policy validates the doit of each command */
+    if (tb[CTRL_ATTR_OP_POLICY])
+    {
+        const struct nlattr *nla_cmd;
+        int rem_cmd;
+
+        query->cmd_map = true;
+
+        nla_for_each_nested(nla_cmd, tb[CTRL_ATTR_OP_POLICY], rem_cmd)
+        {
+            struct nlattr *tb_cmd[CTRL_ATTR_POLICY_DUMP_MAX + 1];
+
+            query->err = nla_parse(tb_cmd, CTRL_ATTR_POLICY_DUMP_MAX, nla_data(nla_cmd),
+                                   nla_len(nla_cmd), ovpn_cap_op_policy);
+            if (query->err)
+            {
+                return NL_STOP;
+            }
+
+            if (tb_cmd[CTRL_ATTR_POLICY_DO])
+            {
+                query->err = ovpn_cap_add_link(query, OVPN_CAP_CMD_MAP, (uint16_t)nla_type(nla_cmd),
+                                               -1, (int)nla_get_u32(tb_cmd[CTRL_ATTR_POLICY_DO]));
+                if (query->err)
+                {
+                    return NL_STOP;
+                }
+            }
+        }
+    }
+
+    /* CTRL_ATTR_POLICY: which attributes each policy accepts */
+    if (!tb[CTRL_ATTR_POLICY])
+    {
+        return NL_OK;
+    }
+
+    const struct nlattr *nla_policy;
+    int rem_policy;
+
+    nla_for_each_nested(nla_policy, tb[CTRL_ATTR_POLICY], rem_policy)
+    {
+        struct nlattr *nla_attr;
+        int rem_attr;
+        int policy_id = nla_type(nla_policy);
+
+        nla_for_each_nested(nla_attr, nla_policy, rem_attr)
+        {
+            struct nlattr *tb_attr[NL_POLICY_TYPE_ATTR_MAX + 1];
+            int attr_id = nla_type(nla_attr);
+            int type = -1;
+            int nested = -1;
+
+            query->err = nla_parse_nested(tb_attr, NL_POLICY_TYPE_ATTR_MAX, nla_attr,
+                                          ovpn_cap_attr_policy);
+            if (query->err)
+            {
+                return NL_STOP;
+            }
+
+            if (tb_attr[NL_POLICY_TYPE_ATTR_TYPE])
+            {
+                type = (int)nla_get_u32(tb_attr[NL_POLICY_TYPE_ATTR_TYPE]);
+            }
+            if (tb_attr[NL_POLICY_TYPE_ATTR_POLICY_IDX])
+            {
+                nested = (int)nla_get_u32(tb_attr[NL_POLICY_TYPE_ATTR_POLICY_IDX]);
+            }
+
+            query->err = ovpn_cap_add_link(query, policy_id, (uint16_t)attr_id, type, nested);
+            if (query->err)
+            {
+                return NL_STOP;
+            }
+        }
+    }
+
+    return NL_OK;
+}
+
+/* Dump the policies of the family into query->links. Returns 0, or the
+ * netlink error that kept us from reading it all. */
+static int
+ovpn_cap_ask(struct ovpn_cap_query *query)
+{
+    struct nl_msg *nl_msg = NULL;
+    int ret = 0;
+
+    struct nl_sock *nl_sock = nl_socket_alloc();
+    if (!nl_sock)
+    {
+        return -NLE_NOMEM;
+    }
+
+    ret = genl_connect(nl_sock);
+    if (ret < 0)
+    {
+        goto out;
+    }
+    set_cloexec(nl_socket_get_fd(nl_sock));
+
+    nl_msg = nlmsg_alloc();
+    if (!nl_msg)
+    {
+        ret = -NLE_NOMEM;
+        goto out;
+    }
+
+    /* nlctrl has a fixed family id, so there is nothing to resolve first.
+     * Unlike CTRL_CMD_GETFAMILY, CTRL_CMD_GETPOLICY does not load the module:
+     * this relies on dco_available() having resolved the family already. */
+    if (!genlmsg_put(nl_msg, NL_AUTO_PORT, NL_AUTO_SEQ, GENL_ID_CTRL, 0, NLM_F_DUMP,
+                     CTRL_CMD_GETPOLICY, 0))
+    {
+        ret = -NLE_MSGSIZE;
+        goto out;
+    }
+
+    ret = nla_put_string(nl_msg, CTRL_ATTR_FAMILY_NAME, OVPN_FAMILY_NAME);
+    if (ret < 0)
+    {
+        goto out;
+    }
+
+    ret = nl_socket_modify_cb(nl_sock, NL_CB_VALID, NL_CB_CUSTOM, ovpn_cap_query_cb, query);
+    if (ret < 0)
+    {
+        goto out;
+    }
+
+    ret = nl_send_auto(nl_sock, nl_msg);
+    if (ret < 0)
+    {
+        goto out;
+    }
+
+    ret = nl_recvmsgs_default(nl_sock);
+    if (ret >= 0)
+    {
+        ret = query->err;
+    }
+
+out:
+    nlmsg_free(nl_msg);
+    nl_socket_free(nl_sock);
+
+    return ret < 0 ? ret : 0;
+}
+
+/*
+ * Decide whether the kernel supports the requirement, from the links the pass
+ * collected. A link the kernel never mentioned is a no. A dump without a
+ * command map is not an answer either way, and is reported as such, but the
+ * capability stays off just the same.
+ */
+static enum ovpn_cap_status
+ovpn_cap_resolve(const struct ovpn_cap_query *query, const struct ovpn_cap_req *req)
+{
+    /* no command map: the dump cannot say which policy validates the command */
+    if (!query->cmd_map)
+    {
+        return OVPN_CAP_UNKNOWN;
+    }
+
+    /* a link is missing: the command, the container or the target is not there */
+    const struct ovpn_cap_link *link = ovpn_cap_find(query, OVPN_CAP_CMD_MAP, req->cmd);
+    if (link && req->nested_attr)
+    {
+        link = ovpn_cap_find(query, link->nested, req->nested_attr);
+    }
+    if (link)
+    {
+        link = ovpn_cap_find(query, link->nested, req->target_attr);
+    }
+    if (!link)
+    {
+        return OVPN_CAP_UNSUPPORTED;
+    }
+
+    /* the whole chain is there: a yes only if the attribute has the type we
+     * would be writing into it */
+    return (link->type == req->expected_type) ? OVPN_CAP_SUPPORTED : OVPN_CAP_UNSUPPORTED;
+}
+
+unsigned int
+dco_probe_capabilities(void)
+{
+    if (dco_caps_resolved)
+    {
+        return dco_caps;
+    }
+
+    /* no capability is defined yet: resolve one whose answer we already know */
+    static const struct ovpn_cap_req self_test = { OVPN_CMD_PEER_NEW, OVPN_A_PEER,
+                                                   OVPN_A_PEER_ID, NL_ATTR_TYPE_U32 };
+    struct ovpn_cap_query query;
+    CLEAR(query);
+    int err = ovpn_cap_ask(&query);
+    enum ovpn_cap_status status = err ? OVPN_CAP_UNKNOWN : ovpn_cap_resolve(&query, &self_test);
+    free(query.links);
+
+    msg(D_DCO_DEBUG, "%s: policy introspection self-test: %s (status %d, err %d)", __func__,
+        status == OVPN_CAP_SUPPORTED ? "ok" : "unexpected", (int)status, err);
+
+    dco_caps_resolved = true;
+    msg(D_DCO_DEBUG, "%s: DCO local capabilities: 0x%x", __func__, dco_caps);
+
+    return dco_caps;
+}
+
+#else  /* if HAVE_DECL_CTRL_ATTR_OP_POLICY */
+
+unsigned int
+dco_probe_capabilities(void)
+{
+    if (!dco_caps_resolved)
+    {
+        msg(D_DCO_DEBUG,
+            "%s: built without netlink policy introspection, no DCO capability can be detected",
+            __func__);
+        dco_caps_resolved = true;
+    }
+
+    return dco_caps;
+}
+
+#endif /* if HAVE_DECL_CTRL_ATTR_OP_POLICY */
+
 static struct nl_msg *
 ovpn_dco_nlmsg_create(const dco_context_t *dco, uint8_t cmd)
 {
@@ -423,6 +777,12 @@ static void
 ovpn_dco_init_netlink(dco_context_t *dco)
 {
     dco->ovpn_dco_id = resolve_ovpn_netlink_id(M_FATAL);
+
+    /* nothing consumes the bitmap yet; resolve it here to exercise the path */
+    if (check_debug_level(D_DCO_DEBUG))
+    {
+        dco_probe_capabilities();
+    }
 
     dco->nl_sock = nl_socket_alloc();
 

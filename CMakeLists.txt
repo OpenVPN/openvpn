@@ -19,6 +19,7 @@ include(CheckCCompilerFlag)
 include(CheckLinkerFlag OPTIONAL)
 include(CheckTypeSize)
 include(CheckStructHasMember)
+include(CheckCSourceCompiles)
 include(CTest)
 
 option(UNSUPPORTED_BUILDS "Allow unsupported builds" OFF)
@@ -204,6 +205,11 @@ if (HAVE_UNISTD_H)
     check_symbol_exists(daemon "unistd.h;stdlib.h" HAVE_DAEMON)
     check_symbol_exists(getpeereid "unistd.h;sys/socket.h" HAVE_GETPEEREID)
 endif()
+
+if (ENABLE_LINUXDCO)
+    check_c_source_compiles("#include <linux/genetlink.h>
+int main(void) { return CTRL_ATTR_OP_POLICY; }" HAVE_DECL_CTRL_ATTR_OP_POLICY)
+endif ()
 
 check_include_files(grp.h HAVE_GRP_H)
 if (HAVE_GRP_H)
@@ -730,6 +736,12 @@ if (BUILD_TESTING)
             )
     endif ()
 
+    if (ENABLE_LINUXDCO AND HAVE_DECL_CTRL_ATTR_OP_POLICY)
+        list(APPEND unit_tests
+            "test_dco"
+            )
+    endif ()
+
     if (NOT WIN32 AND ${ENABLE_PKCS11})
         set(_HAVE_SOFTHSM2 YES)
         find_program(P11TOOL p11tool)
@@ -970,6 +982,14 @@ if (BUILD_TESTING)
             src/openvpn/xkey_provider.c
             src/openvpn/xkey_helper.c
             src/openvpn/base64.c
+            )
+    endif ()
+
+    if (TARGET test_dco)
+        target_sources(test_dco PRIVATE
+            tests/unit_tests/openvpn/mock_dco_dependencies.c
+            tests/unit_tests/openvpn/mock_get_random.c
+            src/openvpn/fdmisc.c
             )
     endif ()
 

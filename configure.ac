@@ -664,6 +664,7 @@ case "${with_mem_check}" in
 		;;
 esac
 
+dco_unit_tests="no"
 if test "$enable_dco" != "no"; then
 	enable_dco_arg="$enable_dco"
 	if test "${enable_iproute2}" = "yes"; then
@@ -691,6 +692,12 @@ if test "$enable_dco" != "no"; then
 				)
 				OPTIONAL_LIBNL_GENL_CFLAGS="${LIBNL_GENL_CFLAGS}"
 				OPTIONAL_LIBNL_GENL_LIBS="${LIBNL_GENL_LIBS}"
+
+				dnl
+				dnl Netlink policy introspection needs uapi headers from 5.10
+				dnl
+				AC_CHECK_DECLS([CTRL_ATTR_OP_POLICY], , , [[#include <linux/genetlink.h>]])
+				dco_unit_tests="${ac_cv_have_decl_CTRL_ATTR_OP_POLICY}"
 
 				AC_DEFINE(ENABLE_DCO, 1, [Enable shared data channel offload])
 				AC_MSG_NOTICE([Enabled ovpn-dco (via ovpn kernel module) support for Linux])
@@ -1340,6 +1347,7 @@ AC_SUBST([PLUGIN_AUTH_PAM_CFLAGS])
 AC_SUBST([PLUGIN_AUTH_PAM_LIBS])
 
 AM_CONDITIONAL([WIN32], [test "${WIN32}" = "yes"])
+AM_CONDITIONAL([DCO_UNIT_TESTS], [test "${dco_unit_tests}" = "yes"])
 AM_CONDITIONAL([GIT_CHECKOUT], [test "${GIT_CHECKOUT}" = "yes"])
 AM_CONDITIONAL([ENABLE_PLUGIN_AUTH_PAM], [test "${enable_plugin_auth_pam}" = "yes"])
 AM_CONDITIONAL([ENABLE_PLUGIN_DOWN_ROOT], [test "${enable_plugin_down_root}" = "yes"])
