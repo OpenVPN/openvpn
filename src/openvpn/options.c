@@ -2727,6 +2727,35 @@ options_process_mutate_prf(struct options *o)
     }
 }
 
+/**
+ * Return the first server that needs no more than plain DNS on port 53,
+ * or NULL if there is none.
+ */
+static const struct dns_server *
+first_plain_dns_server(const struct dns_server *s)
+{
+    for (; s; s = s->next)
+    {
+        bool non_standard_server_port = false;
+        for (size_t i = 0; i < s->addr_count; ++i)
+        {
+            if (s->addr[i].port && s->addr[i].port != 53)
+            {
+                non_standard_server_port = true;
+                break;
+            }
+        }
+        if ((s->transport && s->transport != DNS_TRANSPORT_PLAIN)
+            || (s->dnssec && s->dnssec != DNS_SECURITY_NO) || non_standard_server_port)
+        {
+            /* Skip servers requiring unsupported config to be set */
+            continue;
+        }
+        return s;
+    }
+    return NULL;
+}
+
 #if defined(_WIN32) || defined(TARGET_ANDROID)
 /**
  * @brief Postprocess DNS related settings
@@ -2793,49 +2822,30 @@ tuntap_options_postprocess_dns(struct options *o)
     tt->dns_len = 0;
     tt->dns6_len = 0;
 
-    const struct dns_server *s = dns->servers;
-    while (s)
+    const struct dns_server *s = first_plain_dns_server(dns->servers);
+    if (s)
     {
-        bool non_standard_server_port = false;
+        bool overflow = false;
         for (size_t i = 0; i < s->addr_count; ++i)
         {
-            if (s->addr[i].port && s->addr[i].port != 53)
+            if (s->addr[i].family == AF_INET && tt->dns_len + 1 < N_DHCP_ADDR)
             {
-                non_standard_server_port = true;
-                break;
+                tt->dns[tt->dns_len++] = ntohl(s->addr[i].in.a4.s_addr);
+            }
+            else if (tt->dns6_len + 1 < N_DHCP_ADDR)
+            {
+                tt->dns6[tt->dns6_len++] = s->addr[i].in.a6;
+            }
+            else
+            {
+                overflow = true;
             }
         }
-        if ((s->transport && s->transport != DNS_TRANSPORT_PLAIN)
-            || (s->dnssec && s->dnssec != DNS_SECURITY_NO) || non_standard_server_port)
+        if (overflow)
         {
-            /* Skip servers requiring unsupported config to be set */
-            s = s->next;
+            msg(M_WARN, "WARNING: couldn't copy all --dns server addresses to TUN/TAP");
         }
-        else
-        {
-            bool overflow = false;
-            for (size_t i = 0; i < s->addr_count; ++i)
-            {
-                if (s->addr[i].family == AF_INET && tt->dns_len + 1 < N_DHCP_ADDR)
-                {
-                    tt->dns[tt->dns_len++] = ntohl(s->addr[i].in.a4.s_addr);
-                }
-                else if (tt->dns6_len + 1 < N_DHCP_ADDR)
-                {
-                    tt->dns6[tt->dns6_len++] = s->addr[i].in.a6;
-                }
-                else
-                {
-                    overflow = true;
-                }
-            }
-            if (overflow)
-            {
-                msg(M_WARN, "WARNING: couldn't copy all --dns server addresses to TUN/TAP");
-            }
-            tt->dhcp_options |= DHCP_OPTIONS_DHCP_OPTIONAL;
-            return;
-        }
+        tt->dhcp_options |= DHCP_OPTIONS_DHCP_OPTIONAL;
     }
 }
 
@@ -2948,43 +2958,24 @@ dhcp_options_postprocess_dns(struct options *o, struct env_set *es)
             d = d->next;
         }
 
-        const struct dns_server *s = dns->servers;
-        while (s)
+        const struct dns_server *s = first_plain_dns_server(dns->servers);
+        if (s)
         {
-            bool non_standard_server_port = false;
             for (size_t i = 0; i < s->addr_count; ++i)
             {
-                if (s->addr[i].port && s->addr[i].port != 53)
+                const char *option;
+                const char *value;
+                if (s->addr[i].family == AF_INET)
                 {
-                    non_standard_server_port = true;
-                    break;
+                    option = "DNS";
+                    value = print_in_addr_t(s->addr[i].in.a4.s_addr, IA_NET_ORDER, &gc);
                 }
-            }
-            if ((s->transport && s->transport != DNS_TRANSPORT_PLAIN)
-                || (s->dnssec && s->dnssec != DNS_SECURITY_NO) || non_standard_server_port)
-            {
-                /* Skip servers requiring unsupported config to be set */
-                s = s->next;
-            }
-            else
-            {
-                for (size_t i = 0; i < s->addr_count; ++i)
+                else
                 {
-                    const char *option;
-                    const char *value;
-                    if (s->addr[i].family == AF_INET)
-                    {
-                        option = "DNS";
-                        value = print_in_addr_t(s->addr[i].in.a4.s_addr, IA_NET_ORDER, &gc);
-                    }
-                    else
-                    {
-                        option = "DNS6";
-                        value = print_in6_addr(s->addr[i].in.a6, 0, &gc);
-                    }
-                    setenv_foreign_option(o, option, value, es);
+                    option = "DNS6";
+                    value = print_in6_addr(s->addr[i].in.a6, 0, &gc);
                 }
-                break;
+                setenv_foreign_option(o, option, value, es);
             }
         }
     }
