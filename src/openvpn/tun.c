@@ -157,7 +157,7 @@ do_address_service(const bool add, const ADDRESS_FAMILY family, const struct tun
 
     if (ack.error_number != NO_ERROR)
     {
-        msg(M_WARN, "TUN: %s address failed using service: %s [status=%d if_index=%lu]",
+        msg(M_WARN, "TUN: %s address failed using service: %s [status=%lu if_index=%lu]",
             (add ? "adding" : "deleting"), strerror_win32(ack.error_number, &gc), ack.error_number,
             addr.iface.index);
         goto out;
@@ -228,7 +228,7 @@ do_dns_domain_service(bool add, const struct tuntap *tt)
 
     if (ack.error_number != NO_ERROR)
     {
-        msg(M_WARN, "TUN: %s DNS domains failed using service: %s [status=%d if_name=%s]",
+        msg(M_WARN, "TUN: %s DNS domains failed using service: %s [status=%lu if_name=%s]",
             (add ? "adding" : "deleting"), strerror_win32(ack.error_number, &gc), ack.error_number,
             dns.iface.name);
         goto out;
@@ -297,7 +297,7 @@ do_dns_service(bool add, const ADDRESS_FAMILY family, const struct tuntap *tt)
 
     if (ack.error_number != NO_ERROR)
     {
-        msg(M_WARN, "TUN: %s %s dns failed using service: %s [status=%d if_name=%s]",
+        msg(M_WARN, "TUN: %s %s dns failed using service: %s [status=%lu if_name=%s]",
             (add ? "adding" : "deleting"), ip_proto_name, strerror_win32(ack.error_number, &gc),
             ack.error_number, dns.iface.name);
         goto out;
@@ -353,7 +353,7 @@ do_wins_service(bool add, const struct tuntap *tt)
 
     if (ack.error_number != NO_ERROR)
     {
-        msg(M_WARN, "TUN: %s WINS failed using service: %s [status=%d if_name=%s]",
+        msg(M_WARN, "TUN: %s WINS failed using service: %s [status=%lu if_name=%s]",
             (add ? "adding" : "deleting"), strerror_win32(ack.error_number, &gc),
             ack.error_number, wins.iface.name);
         goto out;
@@ -391,7 +391,7 @@ do_set_mtu_service(const struct tuntap *tt, const ADDRESS_FAMILY family, const i
 
     if (ack.error_number != NO_ERROR)
     {
-        msg(M_NONFATAL, "TUN: setting %s mtu using service failed: %s [status=%d if_index=%lu]",
+        msg(M_NONFATAL, "TUN: setting %s mtu using service failed: %s [status=%lu if_index=%lu]",
             family_name, strerror_win32(ack.error_number, &gc), ack.error_number,
             mtu_msg.iface.index);
     }
@@ -469,7 +469,7 @@ do_create_adapter_service(HANDLE msg_channel, enum tun_driver_type driver_type)
 
     if (ack.error_number != NO_ERROR)
     {
-        msg(M_NONFATAL, "TUN: creating %s adapter using service failed: %s [status=%d]",
+        msg(M_NONFATAL, "TUN: creating %s adapter using service failed: %s [status=%lu]",
             print_tun_backend_driver(driver_type), strerror_win32(ack.error_number, &gc),
             ack.error_number);
     }
@@ -5305,7 +5305,7 @@ service_enable_dhcp(const struct tuntap *tt)
 
     if (ack.error_number != NO_ERROR)
     {
-        msg(M_NONFATAL, "TUN: enabling dhcp using service failed: %s [status=%d if_index=%lu]",
+        msg(M_NONFATAL, "TUN: enabling dhcp using service failed: %s [status=%lu if_index=%lu]",
             strerror_win32(ack.error_number, &gc), ack.error_number, dhcp.iface.index);
     }
     else
@@ -5477,7 +5477,7 @@ register_dns_service(const struct tuntap *tt)
 
     else if (ack.error_number != NO_ERROR)
     {
-        msg(M_WARN, "Register_dns failed using service: %s [status=0x%x]",
+        msg(M_WARN, "Register_dns failed using service: %s [status=0x%lx]",
             strerror_win32(ack.error_number, &gc), ack.error_number);
     }
 

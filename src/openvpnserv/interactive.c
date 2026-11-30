@@ -545,7 +545,7 @@ sockaddr_inet(ADDRESS_FAMILY family, const inet_address_t *addr)
     return sa_inet;
 }
 
-static DWORD
+static NETIO_STATUS
 InterfaceLuid(const char *iface_name, PNET_LUID luid)
 {
     NETIO_STATUS convert_status;
@@ -569,16 +569,10 @@ CmpAddress(LPVOID item, LPVOID address)
     return memcmp(item, address, sizeof(MIB_UNICASTIPADDRESS_ROW)) == 0 ? TRUE : FALSE;
 }
 
-static DWORD
-DeleteAddress(PMIB_UNICASTIPADDRESS_ROW addr_row)
-{
-    return DeleteUnicastIpAddressEntry(addr_row);
-}
-
-static DWORD
+static NETIO_STATUS
 HandleAddressMessage(address_message_t *msg, undo_lists_t *lists)
 {
-    DWORD err;
+    NETIO_STATUS err;
     PMIB_UNICASTIPADDRESS_ROW addr_row;
     BOOL add = msg->header.type == msg_add_address;
 
@@ -621,12 +615,12 @@ HandleAddressMessage(address_message_t *msg, undo_lists_t *lists)
         err = AddListItem(&(*lists)[address], addr_row);
         if (err)
         {
-            DeleteAddress(addr_row);
+            DeleteUnicastIpAddressEntry(addr_row);
         }
     }
     else
     {
-        err = DeleteAddress(addr_row);
+        err = DeleteUnicastIpAddressEntry(addr_row);
         if (err)
         {
             goto out;
@@ -1225,10 +1219,10 @@ out:
  *
  * @return NO_ERROR on success, or the Windows error code for the failure
  */
-static DWORD
+static NETIO_STATUS
 InterfaceIdString(PCSTR itf_name, PWSTR str, size_t len)
 {
-    DWORD err;
+    NETIO_STATUS err;
     GUID guid;
     NET_LUID luid;
     PWSTR iid_str = NULL;
@@ -1784,10 +1778,10 @@ UndoDnsSearchDomains(dns_domains_undo_data_t *undo_data)
  * The gpol value is only valid if the function returns no error. In the error
  * case nothing is changed.
  */
-static DWORD
+static LSTATUS
 SetDnsSearchDomains(PCSTR itf_name, PCSTR domains, PBOOL gpol, undo_lists_t *lists)
 {
-    DWORD err = ERROR_OUTOFMEMORY;
+    LSTATUS err = ERROR_OUTOFMEMORY;
 
     HKEY list_key;
     BOOL have_list = GetDnsSearchListKey(itf_name, gpol, &list_key);
@@ -1882,12 +1876,12 @@ GetInterfacesKey(ADDRESS_FAMILY family, PHKEY key)
  * @param family    internet address family to set the servers for
  * @param value     the value to set the name servers to
  *
- * @return DWORD NO_ERROR on success, a Windows error code otherwise
+ * @return NO_ERROR on success, a Windows error code otherwise
  */
-static DWORD
+static LSTATUS
 SetNameServersValue(PCWSTR itf_id, ADDRESS_FAMILY family, PCSTR value)
 {
-    DWORD err;
+    LSTATUS err;
 
     HKEY itfs;
     if (!GetInterfacesKey(family, &itfs))
@@ -1929,9 +1923,9 @@ out:
  * @param itf_id    the interface id to clear the servers for
  * @param family    internet address family to clear the servers for
  *
- * @return DWORD NO_ERROR on success, a Windows error code otherwise
+ * @return NO_ERROR on success, a Windows error code otherwise
  */
-static DWORD
+static LSTATUS
 ResetNameServers(PCWSTR itf_id, ADDRESS_FAMILY family)
 {
     return SetNameServersValue(itf_id, family, "");
@@ -1940,7 +1934,6 @@ ResetNameServers(PCWSTR itf_id, ADDRESS_FAMILY family)
 static DWORD
 HandleDNSConfigMessage(const dns_cfg_message_t *msg, undo_lists_t *lists)
 {
-    DWORD err = 0;
     undo_type_t undo_type = (msg->family == AF_INET6) ? undo_dns6 : undo_dns4;
     unsigned int addr_len = msg->addr_len;
 
@@ -1965,10 +1958,10 @@ HandleDNSConfigMessage(const dns_cfg_message_t *msg, undo_lists_t *lists)
     }
 
     WCHAR iid[64];
-    err = InterfaceIdString(msg->iface.name, iid, _countof(iid));
-    if (err)
+    DWORD iid_err = InterfaceIdString(msg->iface.name, iid, _countof(iid));
+    if (iid_err)
     {
-        return err;
+        return iid_err;
     }
 
     /* We delete all current addresses before adding any
@@ -1976,10 +1969,10 @@ HandleDNSConfigMessage(const dns_cfg_message_t *msg, undo_lists_t *lists)
      */
     if (addr_len > 0 || msg->header.type == msg_del_dns_cfg)
     {
-        err = ResetNameServers(iid, msg->family);
+        LSTATUS err = ResetNameServers(iid, msg->family);
         if (err)
         {
-            return err;
+            return (DWORD)err;
         }
         free(RemoveListItem(&(*lists)[undo_type], CmpAny, iid));
     }
@@ -1987,13 +1980,14 @@ HandleDNSConfigMessage(const dns_cfg_message_t *msg, undo_lists_t *lists)
     if (msg->header.type == msg_del_dns_cfg)
     {
         BOOL gpol = FALSE;
+        LSTATUS err = 0;
         if (msg->domains[0])
         {
             /* setting an empty domain list removes any previous value */
             err = SetDnsSearchDomains(msg->iface.name, NULL, &gpol, lists);
         }
         ApplyDnsSettings(gpol);
-        return err; /* job done */
+        return (DWORD)err; /* job done */
     }
 
     if (addr_len > 0)
@@ -2020,10 +2014,10 @@ HandleDNSConfigMessage(const dns_cfg_message_t *msg, undo_lists_t *lists)
             offset = strlen(addrs);
         }
 
-        err = SetNameServersValue(iid, msg->family, addrs);
+        LSTATUS err = SetNameServersValue(iid, msg->family, addrs);
         if (err)
         {
-            return err;
+            return (DWORD)err;
         }
 
         wchar_t *tmp_iid = _wcsdup(iid);
@@ -2036,13 +2030,14 @@ HandleDNSConfigMessage(const dns_cfg_message_t *msg, undo_lists_t *lists)
     }
 
     BOOL gpol = FALSE;
+    LSTATUS domain_err = 0;
     if (msg->domains[0])
     {
-        err = SetDnsSearchDomains(msg->iface.name, msg->domains, &gpol, lists);
+        domain_err = SetDnsSearchDomains(msg->iface.name, msg->domains, &gpol, lists);
     }
     ApplyDnsSettings(gpol);
 
-    return err;
+    return (DWORD)domain_err;
 }
 
 /**
@@ -2076,7 +2071,7 @@ IsDhcpEnabled(HKEY key)
  * @param itf_id        the VPN interface ID to set the name servers for
  * @param addresses     the list of NRPT addresses
  *
- * @return LSTATUS NO_ERROR in case of success, a Windows error code otherwise
+ * @return NO_ERROR in case of success, a Windows error code otherwise
  */
 static LSTATUS
 SetNameServerAddresses(PWSTR itf_id, const nrpt_address_t *addresses)
@@ -2147,7 +2142,7 @@ TrimNameServers(PSTR addrs)
  * @param  size       pointer to the size of the buffer, contains the
  *                    size of the addresses on return
  *
- * @return LSTATUS NO_ERROR on success, a Windows error code otherwise
+ * @return NO_ERROR on success, a Windows error code otherwise
  */
 static LSTATUS
 GetItfDnsServersV4(HKEY itf_key, PSTR addrs, PDWORD size)
@@ -2193,7 +2188,7 @@ GetItfDnsServersV4(HKEY itf_key, PSTR addrs, PDWORD size)
  * @param  size       pointer to the size of the buffer, contains the
  *                    size of the addresses on return
  *
- * @return LSTATUS NO_ERROR on success, a Windows error code otherwise
+ * @return NO_ERROR on success, a Windows error code otherwise
  */
 static LSTATUS
 GetItfDnsServersV6(HKEY itf_key, PSTR addrs, PDWORD size)
@@ -2309,7 +2304,7 @@ ListContainsDomain(PCWSTR list, PCWSTR domain, size_t len)
  *                                the terminating zeros or 0.
  * @param[in]     capacity        capacity of the \p domains buffer in bytes
  *
- * @return LSTATUS NO_ERROR if all domain suffix(es) were converted successfully,
+ * @return NO_ERROR if all domain suffix(es) were converted successfully,
  *         ERROR_FILE_NOT_FOUND if no domain was left after the conversion,
  *         ERROR_MORE_DATA if not all converted domains did fit into the buffer.
  *         ERROR_OUTOFMEMORY if the temporary buffer could not be allocated.
@@ -2407,7 +2402,7 @@ done:
  *                         set to the size of the string returned, including
  *                         the terminating zeros or 0.
  *
- * @return LSTATUS NO_ERROR if the domain suffix(es) were read successfully,
+ * @return NO_ERROR if the domain suffix(es) were read successfully,
  *         ERROR_FILE_NOT_FOUND if no domain was found for the interface,
  *         ERROR_MORE_DATA if the list did not fit into the buffer,
  *         any other error indicates an error while reading from the registry.
@@ -2632,12 +2627,12 @@ out:
  *
  * @return NO_ERROR on success, or Windows error code
  */
-static DWORD
+static LSTATUS
 SetNrptRule(HKEY nrpt_key, PCWSTR subkey, PCSTR address, PCWSTR domains, DWORD dom_size,
             BOOL dnssec)
 {
     /* Create rule subkey */
-    DWORD err = NO_ERROR;
+    LSTATUS err = NO_ERROR;
     HKEY rule_key;
     err = RegCreateKeyExW(nrpt_key, subkey, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &rule_key, NULL);
     if (err)
@@ -2740,13 +2735,12 @@ SetNrptExcludeRules(HKEY nrpt_key, DWORD ovpn_pid, PCWSTR search_domains)
             break;
         }
 
-        DWORD err;
         WCHAR subkey[48];
         swprintf(subkey, _countof(subkey), L"OpenVPNDNSRoutingX-%02x-%lu", ++n, ovpn_pid);
-        err = SetNrptRule(nrpt_key, subkey, d->addresses, d->domains, d->domains_size, FALSE);
+        LSTATUS err = SetNrptRule(nrpt_key, subkey, d->addresses, d->domains, d->domains_size, FALSE);
         if (err)
         {
-            MsgToEventLog(M_ERR, L"%S: failed to set rule %s (%lu)", __func__, subkey, err);
+            MsgToEventLog(M_ERR, L"%S: failed to set rule %s (%ld)", __func__, subkey, err);
         }
     }
 }
@@ -2763,11 +2757,11 @@ SetNrptExcludeRules(HKEY nrpt_key, DWORD ovpn_pid, PCWSTR search_domains)
  *
  * @return NO_ERROR on success, or a Windows error code
  */
-static DWORD
+static LSTATUS
 SetNrptRules(HKEY nrpt_key, const nrpt_address_t *addresses, const char *domains,
              const char *search_domains, BOOL dnssec, DWORD ovpn_pid)
 {
-    DWORD err = NO_ERROR;
+    LSTATUS err = NO_ERROR;
     PWSTR wide_domains = L".\0"; /* DNS route everything by default */
     DWORD dom_size = 6;
 
@@ -2826,7 +2820,7 @@ SetNrptRules(HKEY nrpt_key, const nrpt_address_t *addresses, const char *domains
         err = SetNrptRule(nrpt_key, subkey, addr_list, wide_domains, dom_size, dnssec);
         if (err)
         {
-            MsgToEventLog(M_ERR, L"%S: failed to set rule %s (%lu)", __func__, subkey, err);
+            MsgToEventLog(M_ERR, L"%S: failed to set rule %s (%ld)", __func__, subkey, err);
         }
     }
 
@@ -3044,14 +3038,15 @@ HandleDNSConfigNrptMessage(const nrpt_dns_cfg_message_t *msg, DWORD ovpn_pid, un
     }
 
     HKEY key;
-    LSTATUS err = OpenNrptBaseKey(&key, &gpol_nrpt);
-    if (err)
+    LSTATUS reg_err = OpenNrptBaseKey(&key, &gpol_nrpt);
+    if (reg_err)
     {
-        return err;
+        return (DWORD)reg_err;
     }
 
     /* Add undo information first in case there's no heap left */
     PDWORD pid = malloc(sizeof(ovpn_pid));
+    DWORD err = 0;
     if (!pid)
     {
         err = ERROR_OUTOFMEMORY;
@@ -3067,10 +3062,11 @@ HandleDNSConfigNrptMessage(const nrpt_dns_cfg_message_t *msg, DWORD ovpn_pid, un
 
     /* Set NRPT rules */
     BOOL dnssec = (msg->flags & nrpt_dnssec) != 0;
-    err = SetNrptRules(key, msg->addresses, msg->resolve_domains, msg->search_domains, dnssec,
-                       ovpn_pid);
-    if (err)
+    reg_err = SetNrptRules(key, msg->addresses, msg->resolve_domains, msg->search_domains, dnssec,
+                           ovpn_pid);
+    if (reg_err)
     {
+        err = (DWORD)reg_err;
         goto out;
     }
 
@@ -3082,9 +3078,10 @@ HandleDNSConfigNrptMessage(const nrpt_dns_cfg_message_t *msg, DWORD ovpn_pid, un
      */
     if (msg->search_domains[0] || !msg->resolve_domains[0])
     {
-        err = SetNameServerAddresses(iid, msg->addresses);
-        if (err)
+        reg_err = SetNameServerAddresses(iid, msg->addresses);
+        if (reg_err)
         {
+            err = (DWORD)reg_err;
             goto out;
         }
     }
@@ -3092,7 +3089,7 @@ HandleDNSConfigNrptMessage(const nrpt_dns_cfg_message_t *msg, DWORD ovpn_pid, un
     /* Set search domains, if any */
     if (msg->search_domains[0])
     {
-        err = SetDnsSearchDomains(msg->iface.name, msg->search_domains, &gpol_list, lists);
+        err = (DWORD)SetDnsSearchDomains(msg->iface.name, msg->search_domains, &gpol_list, lists);
     }
 
     ApplyDnsSettings(gpol_nrpt || gpol_list);
@@ -3400,7 +3397,7 @@ Undo(undo_lists_t *lists)
             switch (type)
             {
                 case address:
-                    DeleteAddress(item->data);
+                    DeleteUnicastIpAddressEntry(item->data);
                     break;
 
                 case route:
@@ -3810,7 +3807,7 @@ RunOpenvpn(LPVOID p)
     RPC_STATUS rpc_stat = UuidCreate(&pipe_uuid);
     if (rpc_stat != RPC_S_OK)
     {
-        ReturnError(pipe, rpc_stat, L"UuidCreate", 1, &exit_event);
+        ReturnError(pipe, (DWORD)rpc_stat, L"UuidCreate", 1, &exit_event);
         goto out;
     }
 
@@ -3818,7 +3815,7 @@ RunOpenvpn(LPVOID p)
     rpc_stat = UuidToStringW(&pipe_uuid, &pipe_uuid_str);
     if (rpc_stat != RPC_S_OK)
     {
-        ReturnError(pipe, rpc_stat, L"UuidToString", 1, &exit_event);
+        ReturnError(pipe, (DWORD)rpc_stat, L"UuidToString", 1, &exit_event);
         goto out;
     }
     swprintf(ovpn_pipe_name, _countof(ovpn_pipe_name),

@@ -33,7 +33,7 @@ static wchar_t win_sys_path[MAX_PATH];
 static DWORD
 GetRegString(HKEY key, LPCWSTR value, LPWSTR data, DWORD size, LPCWSTR default_value)
 {
-    LONG status = RegGetValue(key, NULL, value, RRF_RT_REG_SZ, NULL, (LPBYTE)data, &size);
+    LSTATUS status = RegGetValue(key, NULL, value, RRF_RT_REG_SZ, NULL, (LPBYTE)data, &size);
 
     if (status == ERROR_FILE_NOT_FOUND && default_value)
     {
@@ -46,7 +46,7 @@ GetRegString(HKEY key, LPCWSTR value, LPWSTR data, DWORD size, LPCWSTR default_v
 
     if (status != ERROR_SUCCESS)
     {
-        SetLastError(status);
+        SetLastError((DWORD)status);
         return MsgToEventLog(
             M_SYSERR,
             L"Error querying registry value: HKLM\\SOFTWARE\\" _L(PACKAGE_NAME) L"%ls\\%ls",
@@ -86,19 +86,18 @@ GetOpenvpnSettings(settings_t *s)
 
     swprintf(reg_path, _countof(reg_path), L"SOFTWARE\\" _L(PACKAGE_NAME) L"%ls", service_instance);
 
-    LONG status = RegOpenKeyEx(HKEY_LOCAL_MACHINE, reg_path, 0, KEY_READ, &key);
+    LSTATUS status = RegOpenKeyEx(HKEY_LOCAL_MACHINE, reg_path, 0, KEY_READ, &key);
     if (status != ERROR_SUCCESS)
     {
-        SetLastError(status);
+        SetLastError((DWORD)status);
         return MsgToEventLog(M_SYSERR, L"Could not open Registry key HKLM\\%ls not found",
                              reg_path);
     }
 
     /* The default value of REG_KEY is the install path */
-    status = GetRegString(key, NULL, install_path, sizeof(install_path), NULL);
-    if (status != ERROR_SUCCESS)
+    error = GetRegString(key, NULL, install_path, sizeof(install_path), NULL);
+    if (error != ERROR_SUCCESS)
     {
-        error = status;
         goto out;
     }
 

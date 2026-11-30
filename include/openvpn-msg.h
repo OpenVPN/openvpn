@@ -157,7 +157,7 @@ typedef struct
 typedef struct
 {
     message_header_t header;
-    int error_number;
+    DWORD error_number;
 } ack_message_t;
 
 typedef struct

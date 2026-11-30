@@ -406,18 +406,13 @@ nonfatal(const msglvl_t err)
 }
 #endif
 
-#if defined(_WIN32) && (defined(__GNUC__) || defined(__clang__))
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wsign-conversion"
-#endif
-
 static inline int
 openvpn_errno_maybe_crt(bool *crt_error)
 {
     int err = 0;
 #ifdef _WIN32
     *crt_error = false;
-    err = GetLastError();
+    err = (int)GetLastError();
     if (err == ERROR_SUCCESS)
     {
         /* error is likely C runtime */
@@ -430,10 +425,6 @@ openvpn_errno_maybe_crt(bool *crt_error)
 #endif
     return err;
 }
-
-#if defined(_WIN32) && (defined(__GNUC__) || defined(__clang__))
-#pragma GCC diagnostic pop
-#endif
 
 #include "errlevel.h"
 
