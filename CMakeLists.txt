@@ -999,7 +999,6 @@ if (BUILD_TESTING)
         )
 
     if (TARGET test_networking)
-        target_link_options(test_networking PRIVATE -Wl,--wrap=parse_line)
         target_compile_options(test_networking PRIVATE -UNDEBUG)
         target_link_libraries(test_networking PUBLIC ${RESOLV_LIBRARIES})
         target_sources(test_networking PRIVATE
