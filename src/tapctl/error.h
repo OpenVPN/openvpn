@@ -25,11 +25,13 @@
 #include <stdbool.h>
 #include <stdlib.h>
 
+typedef unsigned int msglvl_t;
+
 /*
  * These globals should not be accessed directly,
  * but rather through macros or inline functions defined below.
  */
-extern unsigned int x_debug_level;
+extern msglvl_t x_debug_level;
 extern int x_msg_line_num;
 
 /* msg() flags */
@@ -58,7 +60,7 @@ extern int x_msg_line_num;
 
 
 /** Check muting filter */
-bool dont_mute(unsigned int flags);
+bool dont_mute(msglvl_t flags);
 
 /* Macro to ensure (and teach static analysis tools) we exit on fatal errors */
 #ifdef _MSC_VER
@@ -84,9 +86,9 @@ bool dont_mute(unsigned int flags);
         EXIT_FATAL(flags);               \
     } while (false)
 
-void x_msg(const unsigned int flags, const char *format, ...); /* should be called via msg above */
+void x_msg(const msglvl_t flags, const char *format, ...); /* should be called via msg above */
 
-void x_msg_va(const unsigned int flags, const char *format, va_list arglist);
+void x_msg_va(const msglvl_t flags, const char *format, va_list arglist);
 
 /* Inline functions */
 
@@ -98,7 +100,7 @@ check_debug_level(unsigned int level)
 
 /** Return true if flags represent */
 static inline bool
-msg_test(unsigned int flags)
+msg_test(msglvl_t flags)
 {
     return check_debug_level(flags);
 }
