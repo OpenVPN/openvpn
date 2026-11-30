@@ -265,7 +265,7 @@ get_ifconfig_route()
 
 # ----------------------------------------------------------
 # check ifconfig output on whether some address is in "tentative" state
-# repeats calling get_ifconfig_route until it does not
+# repeats calling get_ifconfig_route until it does not, fails after 30s
 #  arg1: log file
 check_tentative_state()
 {
@@ -414,8 +414,15 @@ for SUF in $TEST_RUN_LIST; do
     output "save pre-openvpn ifconfig + route"
     get_ifconfig_route >$LOGDIR/$SUF:ifconfig_route_pre.txt
     if ! check_tentative_state $LOGDIR/$SUF:ifconfig_route_pre.txt; then
+        output "skip rest of sub-tests for test run $SUF."
+        SUMMARY_FAIL="$SUMMARY_FAIL $SUF"
+        exit_code=30
         printf "$outbuf"
-        exit 1
+        if [ -n "$test_cleanup" ]; then
+            echo "cleaning up: '$test_cleanup'"
+            eval $test_cleanup
+        fi
+        continue
     fi
 
     output "\nrun pre-openvpn ping tests - targets must not be reachable..."
@@ -523,10 +530,7 @@ for SUF in $TEST_RUN_LIST; do
     # compare whether anything changed in ifconfig/route setup?
     output "save ifconfig+route"
     get_ifconfig_route >$LOGDIR/$SUF:ifconfig_route.txt
-    if ! check_tentative_state $LOGDIR/$SUF:ifconfig_route.txt; then
-        printf "$outbuf"
-        exit 1
-    fi
+    check_tentative_state $LOGDIR/$SUF:ifconfig_route.txt
 
     if [ "$expect_ifconfig4" = "-" ]; then
         output "skip ifconfig+route check"
@@ -564,10 +568,6 @@ for SUF in $TEST_RUN_LIST; do
 
     output "\nsave post-openvpn ifconfig + route..."
     get_ifconfig_route >$LOGDIR/$SUF:ifconfig_route_post.txt
-    if ! check_tentative_state $LOGDIR/$SUF:ifconfig_route_post.txt; then
-        printf "$outbuf"
-        exit 1
-    fi
 
     output -n "compare pre- and post-openvpn ifconfig + route..."
     if diff $LOGDIR/$SUF:ifconfig_route_pre.txt \
