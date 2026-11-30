@@ -88,6 +88,7 @@ searchandreplace(const char *tosearch, const char *searchfor, const char *replac
         searching = scratch + searchforlen;
         scratch = strstr(searching, searchfor);
     }
+    memcpy(target, searching, strlen(searching));
     return strdup(temp);
 }
 

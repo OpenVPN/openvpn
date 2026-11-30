@@ -64,6 +64,17 @@ replace_longer_text__multiple_times__match_all_matches_are_replaced(void **state
 }
 
 static void
+replace_with_trailing_text__trailing_text_is_kept(void **state)
+{
+    char *replaced = searchandreplace("aXbXcd", "X", "YY");
+
+    assert_non_null(replaced);
+    assert_string_equal("aYYbYYcd", replaced);
+
+    free(replaced);
+}
+
+static void
 pattern_not_found__returns_original(void **state)
 {
     char *replaced = searchandreplace("abc", "X", "Y");
@@ -84,6 +95,7 @@ main(void)
         cmocka_unit_test(replace_single_char__one_time__match_is_replaced),
         cmocka_unit_test(replace_single_char__multiple_times__match_all_matches_are_replaced),
         cmocka_unit_test(replace_longer_text__multiple_times__match_all_matches_are_replaced),
+        cmocka_unit_test(replace_with_trailing_text__trailing_text_is_kept),
         cmocka_unit_test(pattern_not_found__returns_original),
     };
 
