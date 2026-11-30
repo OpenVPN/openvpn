@@ -40,13 +40,6 @@
 #define MROUTE_EXTRACT_MCAST     (1 << 2)
 #define MROUTE_EXTRACT_IGMP      (1 << 3)
 
-#define MROUTE_SEC_EXTRACT_SUCCEEDED (1 << (0 + MROUTE_SEC_SHIFT))
-#define MROUTE_SEC_EXTRACT_BCAST     (1 << (1 + MROUTE_SEC_SHIFT))
-#define MROUTE_SEC_EXTRACT_MCAST     (1 << (2 + MROUTE_SEC_SHIFT))
-#define MROUTE_SEC_EXTRACT_IGMP      (1 << (3 + MROUTE_SEC_SHIFT))
-
-#define MROUTE_SEC_SHIFT 4
-
 /*
  * Choose the largest address possible with
  * any of our supported types, which is IPv6
@@ -69,14 +62,11 @@
 /* Address type mask indicating that netbits is part of address */
 #define MR_WITH_NETBITS 8
 
-/* Indicates than IPv4 addr was extracted from ARP packet */
-#define MR_ARP 16
-
 /* Address type mask indicating that proto # is part of address */
-#define MR_WITH_PROTO 32
+#define MR_WITH_PROTO 16
 
 /* MRoute is an on link/scope address needed for DCO on Unix platforms */
-#define MR_ONLINK_DCO_ADDR 64
+#define MR_ONLINK_DCO_ADDR 32
 
 struct mroute_addr
 {
@@ -154,8 +144,7 @@ const char *mroute_addr_print(const struct mroute_addr *ma, struct gc_arena *gc)
 
 #define MAPF_SUBNET            (1 << 0)
 #define MAPF_IA_EMPTY_IF_UNDEF (1 << 1)
-#define MAPF_SHOW_ARP          (1 << 2)
-#define MAPF_SHOW_FAMILY       (1 << 3)
+#define MAPF_SHOW_FAMILY       (1 << 2)
 const char *mroute_addr_print_ex(const struct mroute_addr *ma, const unsigned int flags,
                                  struct gc_arena *gc);
 

@@ -392,10 +392,6 @@ mroute_addr_print_ex(const struct mroute_addr *ma, const unsigned int flags, str
 
             case MR_ADDR_IPV4:
             {
-                if ((flags & MAPF_SHOW_ARP) && (maddr.type & MR_ARP))
-                {
-                    buf_printf(&out, "ARP/");
-                }
                 if (maddr.type & MR_WITH_PROTO)
                 {
                     buf_printf(&out, "%s:", proto2ascii(maddr.proto, AF_INET, false));
