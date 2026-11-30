@@ -755,36 +755,7 @@ cleanup_remove_device:
     if (dwResult != ERROR_SUCCESS)
     {
         /* The adapter was installed. But, the adapter ID was unobtainable. Clean-up. */
-        SP_REMOVEDEVICE_PARAMS removedevice_params = {
-            .ClassInstallHeader = {
-                .cbSize = sizeof(SP_CLASSINSTALL_HEADER),
-                .InstallFunction = DIF_REMOVE,
-            },
-            .Scope = DI_REMOVEDEVICE_GLOBAL,
-            .HwProfile = 0,
-        };
-
-        /* Set class installer parameters for DIF_REMOVE. */
-        if (SetupDiSetClassInstallParams(hDevInfoList, &devinfo_data,
-                                         &removedevice_params.ClassInstallHeader,
-                                         sizeof(SP_REMOVEDEVICE_PARAMS)))
-        {
-            /* Call appropriate class installer. */
-            if (SetupDiCallClassInstaller(DIF_REMOVE, hDevInfoList, &devinfo_data))
-            {
-                /* Check if a system reboot is required. */
-                check_reboot(hDevInfoList, &devinfo_data, pbRebootRequired);
-            }
-            else
-            {
-                msg(M_NONFATAL | M_ERRNO, "%s: SetupDiCallClassInstaller(DIF_REMOVE) failed",
-                    __FUNCTION__);
-            }
-        }
-        else
-        {
-            msg(M_NONFATAL | M_ERRNO, "%s: SetupDiSetClassInstallParams failed", __FUNCTION__);
-        }
+        delete_device(hDevInfoList, &devinfo_data, pbRebootRequired);
     }
 
 cleanup_hDevInfoList:
