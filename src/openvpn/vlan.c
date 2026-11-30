@@ -56,11 +56,6 @@ vlanhdr_set_vid(struct openvpn_8021qhdr *hdr, const uint16_t vid)
         (hdr->pcp_cfi_vid & ~OPENVPN_8021Q_MASK_VID) | (htons(vid) & OPENVPN_8021Q_MASK_VID);
 }
 
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wsign-conversion"
-#endif
-
 /*
  * vlan_decapsulate - remove 802.1q header and return VID
  *
@@ -110,7 +105,7 @@ vlan_decapsulate(const struct context *c, struct buffer *buf)
         msg(D_VLAN_DEBUG, "assuming pvid for frame without vlan-tag, pvid: %u (proto/len 0x%04x)",
             c->options.vlan_pvid, ntohs(ethhdr->proto));
 
-        return c->options.vlan_pvid;
+        return (int16_t)c->options.vlan_pvid;
     }
 
     /* tagged frame */
@@ -145,7 +140,7 @@ vlan_decapsulate(const struct context *c, struct buffer *buf)
             if (vid == 0)
             {
                 /* return the global VID for priority-tagged frames */
-                return c->options.vlan_pvid;
+                return (int16_t)c->options.vlan_pvid;
             }
 
             /* here we have a proper VLAN tagged frame: perform decapsulation
@@ -167,17 +162,13 @@ vlan_decapsulate(const struct context *c, struct buffer *buf)
             /* restore the inner protocol value */
             ethhdr->proto = proto;
 
-            return vid;
+            return (int16_t)vid;
     }
 
 drop:
     buf->len = 0;
     return -1;
 }
-
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 /*
  * vlan_encapsulate - add 802.1q header and set the context related VID
