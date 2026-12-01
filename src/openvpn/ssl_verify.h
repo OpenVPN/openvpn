@@ -50,6 +50,20 @@
 /** Maximum certificate depth we will allow */
 #define MAX_CERT_DEPTH 16
 
+/**
+ * Maximum length for serial numbers.
+ *
+ * RFC 5280 says that conformant CAs must not issue certificates with serial
+ * numbers longer than 20 bytes. To be generous, we allow double that amount.
+ *
+ * Note that the OpenSSL and Mbed TLS backends calculate the serial size
+ * slightly differently, with Mbed TLS taking the length of the DER encoded
+ * number in the certificate, and OpenSSL the size of the bignum representation.
+ * For some numbers, there is a 1 byte difference in the sizes of these
+ * representations.
+ */
+#define MAX_SERIAL_SIZE 40
+
 /** Structure containing the hash for a single certificate */
 struct cert_hash {
     unsigned char sha256_hash[256/8];
