@@ -53,6 +53,19 @@
 
 #define MAX_SUBJECT_LENGTH 256
 
+/**
+ * Check the size of a certificate serial number.
+ *
+ * @param cert  Certificate to check.
+ *
+ * @return True if the size of the serial number is acceptable.
+ */
+static bool
+backend_x509_serial_size_ok(const mbedtls_x509_crt *cert)
+{
+    return cert->serial.len <= MAX_SERIAL_SIZE;
+}
+
 int
 verify_callback(void *session_obj, mbedtls_x509_crt *cert, int cert_depth, uint32_t *flags)
 {
@@ -63,6 +76,14 @@ verify_callback(void *session_obj, mbedtls_x509_crt *cert, int cert_depth, uint3
     ASSERT(session);
 
     session->verified = false;
+
+    if (!backend_x509_serial_size_ok(cert))
+    {
+        *flags |= MBEDTLS_X509_BADCERT_OTHER;
+        msg(D_TLS_ERRORS, "VERIFY ERROR: depth=%d, Certificate with excessively long serial, maximum is %d bytes.",
+            cert_depth, MAX_SERIAL_SIZE);
+        goto cleanup;
+    }
 
     /* Remember certificate hash */
     struct buffer cert_fingerprint = x509_get_sha256_fingerprint(cert, &gc);
@@ -122,6 +143,7 @@ verify_callback(void *session_obj, mbedtls_x509_crt *cert, int cert_depth, uint3
         *flags |= MBEDTLS_X509_BADCERT_OTHER;
     }
 
+cleanup:
     gc_free(&gc);
 
     /*

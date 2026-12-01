@@ -46,6 +46,28 @@
 #include <openssl/err.h>
 #include <openssl/x509v3.h>
 
+/**
+ * Check the size of a certificate serial number.
+ *
+ * @param cert  Certificate to check.
+ *
+ * @return True if the size of the serial number is acceptable.
+ */
+static bool
+backend_x509_serial_size_ok(const X509 *cert)
+{
+    bool size_ok = false;
+    const ASN1_INTEGER *asn1_i = X509_get0_serialNumber(cert);
+    BIGNUM *bn_serial = ASN1_INTEGER_to_BN(asn1_i, NULL);
+    if (bn_serial != NULL)
+    {
+        int size = BN_num_bytes(bn_serial);
+        size_ok = size <= MAX_SERIAL_SIZE;
+    }
+    BN_free(bn_serial);
+    return size_ok;
+}
+
 int
 verify_callback(int preverify_ok, X509_STORE_CTX *ctx)
 {
@@ -61,6 +83,13 @@ verify_callback(int preverify_ok, X509_STORE_CTX *ctx)
     ASSERT(session);
 
     X509 *current_cert = X509_STORE_CTX_get_current_cert(ctx);
+    if (!backend_x509_serial_size_ok(current_cert))
+    {
+        msg(D_TLS_ERRORS, "VERIFY ERROR: depth=%d, Certificate with excessively long serial, maximum is %d bytes.",
+            X509_STORE_CTX_get_error_depth(ctx), MAX_SERIAL_SIZE);
+        goto cleanup;
+    }
+
     struct buffer cert_hash = x509_get_sha256_fingerprint(current_cert, &gc);
     cert_hash_remember(session, X509_STORE_CTX_get_error_depth(ctx), &cert_hash);
 
