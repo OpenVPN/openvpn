@@ -1004,6 +1004,15 @@ read_incoming_link(struct context *c, struct link_socket *sock)
 
     /* Remove socks header if applicable */
     socks_postprocess_incoming_link(c, sock);
+
+    /* A datagram from an unspecified source address (0.0.0.0 or ::)
+     * cannot be answered, and later processing assumes a defined peer */
+    if (c->c2.buf.len > 0 && proto_is_udp(sock->info.proto)
+        && !link_socket_actual_defined(&c->c2.from))
+    {
+        msg(D_LINK_ERRORS, "UDP: dropping packet from unspecified source address");
+        c->c2.buf.len = 0;
+    }
 }
 
 bool
