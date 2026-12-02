@@ -1,6 +1,98 @@
 OpenVPN ChangeLog
 Copyright (C) 2002-2026 OpenVPN Inc <sales@openvpn.net>
 
+2026.12.02 -- Version 2.7.10
+
+Alexandre Laroche (2):
+      dco_linux: clear the context, not the pointer, in ovpn_dco_uninit_netlink()
+      Check the result of unchecked allocations in the server
+
+Antonio Quartulli (1):
+      dco: don't access tls_multi in dco_get_peer_stats() during a restart
+
+Frank Lichtenheld (1):
+      Fix two cppcheck/printf-style issues found in master.
+
+Gert Doering (1):
+      backport t_client.sh changes from master
+
+Gianmarco De Gregori (1):
+      multi: raise the open files limit for --max-clients
+
+Hansaem Wi (3):
+      ssl: Wipe the key source material in key_state_free()
+      crypto: Wipe the struct key_parameters copies after use
+      tls_crypt: Wipe the tls-crypt-v2 client key copies
+
+Heiko Hund (8):
+      openvpnserv: zero name server bufs with ZeroMemory
+      options: let the interactive service add routes again
+      openvpnserv: don't use stale data for NRPT exclude rules
+      dns-scripts: don't re-evaluate collected search domains
+      openvpnserv: check room for the DHCPv6 name server separator
+      openvpnserv: keep NRPT exclude data if one address family fails
+      dns: pass dns vars to the updown runner via pipe
+      dns: restrict dns var names and values in the updown runner
+
+Lev Stipakov (1):
+      reflect_filter: initialise warning_displayed in the rate limiter
+
+Marvin Wunderlich (1):
+      Implement multiline responses for pkcs11-id commands
+
+Max Fillinger (2):
+      Reject certificates with too large serial numbers
+      Add cast to BN_num_bytes return value for AWS-LC
+
+Ralf Lici (1):
+      tls: reject incoming reneg request if primary key is not fully valid
+
+Razvan Cojocaru (40):
+      comp: use the wire byte when escaping v2 uncompressed packets
+      openvpnserv: close the NRPT base key in HandleDNSConfigNrptMessage()
+      proxy: free proxy_authenticate in http_proxy_close()
+      sitnl: clear inet_address_t locals with CLEAR()
+      ssl_verify: reject an empty certificate fingerprint
+      openvpnserv: only remove search domains that were added
+      openvpnserv: always free the domains in UndoDnsSearchDomains()
+      manage: fix "cr-response" typo in unsupported command error
+      tls_crypt: print tls-crypt-v2 client key hint before CRYPT_ERROR
+      push_util: use string_alloc() instead of a local gc_strdup()
+      ssl_mbedtls: wipe private key password buffer after use
+      ssl_openssl: free what PKCS12_parse() returns
+      auth-pam: Include dlfcn.h for dlerror()
+      openvpnserv: reject a config file passed without --config
+      auth-pam: wipe and free partial responses on conversation failure
+      openvpnserv: keep IPv6 name servers in NRPT exclude rules
+      contrib, sample: drop SysV-era init scripts
+      dco_linux: check ovpn_dco_nlmsg_create() result in new/get peer
+      xkey_digest: free the EVP_MD when EVP_Digest() fails
+      options: share the reset code of remove_option() and update_option()
+      pkcs11: bound certificate size in pkcs11_management_id_get()
+      console_systemd: treat read() error as failure
+      ssl_verify: remove script temp files on all exit paths
+      ssl: fix MSVC C4047 in key_method_2_read()
+      route: initialize the table of block-local routes
+      ssl_openssl: don't log inline CRL contents
+      options: check permission for --route-ipv6-gateway
+      socket_util: check the address family in addrlist_match()
+      manage: free ext_cert_input in man_connection_close()
+      dco_win: use CM_* case labels when switching on context mode
+      Wipe auth token and PEM key copies before freeing them
+      openvpnserv: check for a leading non-option in the startup data
+      resolve: store the address family in --preresolve cache entries
+      openvpnmsica: don't reuse the freed adapter address list
+      openvpn: unload providers before freeing the options
+      pkcs11_openssl: free the BIO in pkcs11_certificate_serial()
+      clinat: locate the TCP/UDP header via the IP header length
+      t_client: don't abort the script on a stuck tentative state
+      tapctl: don't crash on a missing list --hwid value
+      multi: don't let compression corrupt queued broadcast packets
+
+Tommaso Bailetti (1):
+      dco: always print the status block
+
+
 2026.11.05 -- Version 2.7.9
 
 Arne Schwabe (2):
