@@ -305,26 +305,6 @@ create_interface(struct tuntap *tt, const char *dev)
     return 0;
 }
 
-static int
-remove_interface(struct tuntap *tt)
-{
-    int ret;
-    struct ifreq ifr;
-
-    CLEAR(ifr);
-    snprintf(ifr.ifr_name, IFNAMSIZ, "%s", tt->dco.ifname);
-
-    ret = ioctl(tt->dco.fd, SIOCIFDESTROY, &ifr);
-    if (ret)
-    {
-        msg(M_ERR, "Failed to remove interface %s", ifr.ifr_name);
-    }
-
-    tt->dco.ifname[0] = 0;
-
-    return ret;
-}
-
 int
 open_tun_dco(struct tuntap *tt, openvpn_net_ctx_t *ctx, const char *dev)
 {
@@ -347,7 +327,7 @@ open_tun_dco(struct tuntap *tt, openvpn_net_ctx_t *ctx, const char *dev)
 void
 close_tun_dco(struct tuntap *tt, openvpn_net_ctx_t *ctx)
 {
-    remove_interface(tt);
+    /* the interface itself is destroyed by close_tun() via ifconfig */
     close_fd(&tt->dco);
 }
 
