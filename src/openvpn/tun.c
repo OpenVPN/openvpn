@@ -2276,12 +2276,10 @@ close_tun(struct tuntap *tt, openvpn_net_ctx_t *ctx)
 {
     ASSERT(tt);
 
-#if defined(TARGET_LINUX) || defined(TARGET_FREEBSD)
     if (tun_dco_enabled(tt))
     {
         close_tun_dco(tt, ctx);
     }
-#endif
     close_tun_generic(tt);
     free(tt);
 }
@@ -2869,6 +2867,11 @@ void
 close_tun(struct tuntap *tt, openvpn_net_ctx_t *ctx)
 {
     ASSERT(tt);
+
+    if (tun_dco_enabled(tt))
+    {
+        close_tun_dco(tt, ctx);
+    }
 
     if (tt->persistent_if) /* keep pre-existing if around */
     {
