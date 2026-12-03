@@ -6,7 +6,7 @@
 #include "run_command.h"
 #include "networking.h"
 
-#if defined(TARGET_FREEBSD)
+#if defined(TARGET_FREEBSD) || defined(TARGET_DRAGONFLY)
 
 static int
 net_route_v4(const char *op, const in_addr_t *dst, int prefixlen, const in_addr_t *gw,
@@ -33,14 +33,16 @@ net_route_v4(const char *op, const in_addr_t *dst, int prefixlen, const in_addr_
     {
         argv_printf_cat(&argv, "-iface %s", iface);
     }
+#if defined(TARGET_FREEBSD) /* DragonFly has no multiple FIB support */
     /* without -fib, route(8) uses the FIB of the process */
     if (table >= 0)
     {
         argv_printf_cat(&argv, "-fib %d", table);
     }
+#endif
 
-    argv_msg(M_INFO, &argv);
-    bool status = openvpn_execve_check(&argv, NULL, 0, "ERROR: FreeBSD route command failed");
+    argv_msg(D_ROUTE, &argv);
+    const bool status = openvpn_execve_check(&argv, NULL, 0, "ERROR: route command failed");
 
     argv_free(&argv);
 
@@ -75,13 +77,15 @@ net_route_v6(const char *op, const struct in6_addr *dst, int prefixlen, const st
     {
         argv_printf_cat(&argv, "-iface %s", iface);
     }
+#if defined(TARGET_FREEBSD) /* DragonFly has no multiple FIB support */
     if (table >= 0)
     {
         argv_printf_cat(&argv, "-fib %d", table);
     }
+#endif
 
-    argv_msg(M_INFO, &argv);
-    bool status = openvpn_execve_check(&argv, NULL, 0, "ERROR: FreeBSD route command failed");
+    argv_msg(D_ROUTE, &argv);
+    const bool status = openvpn_execve_check(&argv, NULL, 0, "ERROR: route command failed");
 
     argv_free(&argv);
 
@@ -116,4 +120,4 @@ net_route_v6_del(const openvpn_net_ctx_t *ctx, const struct in6_addr *dst, int p
     return net_route_v6("delete", dst, prefixlen, gw, iface, table, metric);
 }
 
-#endif /* if defined(TARGET_FREEBSD) */
+#endif /* if defined(TARGET_FREEBSD) || defined(TARGET_DRAGONFLY) */

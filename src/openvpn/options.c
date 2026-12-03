@@ -226,7 +226,7 @@ static const char usage_message[] =
     "                    pass --ifconfig parms by environment to scripts.\n"
     "--ifconfig-nowarn : Don't warn if the --ifconfig option on this side of the\n"
     "                    connection doesn't match the remote side.\n"
-#ifdef TARGET_LINUX
+#if defined(TARGET_LINUX) || defined(TARGET_FREEBSD)
     "--route-table table_id : Specify a custom routing table for use with --route(-ipv6).\n"
     "                           If not specified, the id of the default routing table will be used.\n"
 #endif
@@ -5301,8 +5301,8 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
     }
     else if (streq(p[0], "route-table") && p[1] && !p[2])
     {
-#ifndef ENABLE_SITNL
-        msg(M_WARN, "NOTE: --route-table is supported only on Linux when SITNL is built-in");
+#if !defined(ENABLE_SITNL) && !defined(TARGET_FREEBSD)
+        msg(M_WARN, "NOTE: --route-table is supported only on FreeBSD, and on Linux when SITNL is built-in");
 #endif
         VERIFY_PERMISSION(OPT_P_ROUTE_TABLE);
         if (!atoi_constrained(p[1], &options->route_default_table_id, p[0], 0, INT_MAX,

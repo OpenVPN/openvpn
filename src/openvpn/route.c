@@ -103,6 +103,11 @@ print_bypass_addresses(const struct route_bypass *rb)
 #define RTA_SUCCESS 1 /* route addition succeeded */
 #define RTA_EEXIST  2 /* route not added as it already exists */
 
+/* Platforms that add and delete routes through the net_ API (networking.h) */
+#if defined(TARGET_LINUX) || defined(TARGET_FREEBSD) || defined(TARGET_DRAGONFLY)
+#define ROUTE_NET_API
+#endif
+
 #ifndef TARGET_ANDROID
 static bool
 add_bypass_address(struct route_bypass *rb, const in_addr_t a)
@@ -1433,7 +1438,7 @@ local_route(in_addr_t network, in_addr_t netmask, in_addr_t gateway,
 
 /* Return true if the "on-link" form of the route should be used.  This is when the gateway for
  * a route is specified as an interface rather than an address. */
-#if defined(TARGET_LINUX) || defined(_WIN32) || defined(TARGET_DARWIN)
+#if defined(ROUTE_NET_API) || defined(_WIN32) || defined(TARGET_DARWIN)
 static inline bool
 is_on_link(const struct route_ipv4 *r, const unsigned int flags,
            const struct route_gateway_info *rgi)
@@ -1459,7 +1464,7 @@ add_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
     struct argv argv = argv_new();
     struct gc_arena gc = gc_new();
 
-#if !defined(TARGET_LINUX)
+#if !defined(ROUTE_NET_API)
     const char *network = print_in_addr_t(r->network, 0, &gc);
 #if !defined(TARGET_AIX)
     const char *netmask = print_in_addr_t(r->netmask, 0, &gc);
@@ -1468,7 +1473,7 @@ add_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
 #endif
 
 
-#if defined(TARGET_LINUX)
+#if defined(ROUTE_NET_API)
     const char *iface = NULL;
     int metric = -1;
 
@@ -1482,19 +1487,28 @@ add_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
         metric = r->metric;
     }
 
-
-    status = RTA_SUCCESS;
-    int ret = net_route_v4_add(ctx, &r->network, netmask_to_netbits2(r->netmask), &r->gateway,
-                               iface, r->table_id, metric);
-    if (ret == -EEXIST)
+    const int netbits = netmask_to_netbits2(r->netmask);
+    if (netbits < 0)
     {
-        msg(D_ROUTE, "NOTE: Linux route add command failed because route exists");
-        status = RTA_EEXIST;
-    }
-    else if (ret < 0)
-    {
-        msg(M_WARN, "ERROR: Linux route add command failed");
+        msg(M_WARN, "ERROR: cannot add route with non-contiguous netmask %s",
+            print_in_addr_t(r->netmask, 0, &gc));
         status = RTA_ERROR;
+    }
+    else
+    {
+        status = RTA_SUCCESS;
+        const int ret = net_route_v4_add(ctx, &r->network, netbits, &r->gateway, iface,
+                                         r->table_id, metric);
+        if (ret == -EEXIST)
+        {
+            msg(D_ROUTE, "NOTE: route add command failed because route exists");
+            status = RTA_EEXIST;
+        }
+        else if (ret < 0)
+        {
+            msg(M_WARN, "ERROR: route add command failed");
+            status = RTA_ERROR;
+        }
     }
 
 #elif defined(TARGET_ANDROID)
@@ -1597,44 +1611,6 @@ add_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
     bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: Solaris route add command failed");
     status = ret ? RTA_SUCCESS : RTA_ERROR;
 
-#elif defined(TARGET_FREEBSD)
-
-    argv_printf(&argv, "%s add", ROUTE_PATH);
-
-#if 0
-    if (r->flags & RT_METRIC_DEFINED)
-    {
-        argv_printf_cat(&argv, "-rtt %d", r->metric);
-    }
-#endif
-
-    argv_printf_cat(&argv, "-net %s %s %s", network, gateway, netmask);
-
-    /* FIXME -- add on-link support for FreeBSD */
-
-    argv_msg(D_ROUTE, &argv);
-    bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: FreeBSD route add command failed");
-    status = ret ? RTA_SUCCESS : RTA_ERROR;
-
-#elif defined(TARGET_DRAGONFLY)
-
-    argv_printf(&argv, "%s add", ROUTE_PATH);
-
-#if 0
-    if (r->flags & RT_METRIC_DEFINED)
-    {
-        argv_printf_cat(&argv, "-rtt %d", r->metric);
-    }
-#endif
-
-    argv_printf_cat(&argv, "-net %s %s %s", network, gateway, netmask);
-
-    /* FIXME -- add on-link support for Dragonfly */
-
-    argv_msg(D_ROUTE, &argv);
-    bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: DragonFly route add command failed");
-    status = ret ? RTA_SUCCESS : RTA_ERROR;
-
 #elif defined(TARGET_DARWIN)
 
     argv_printf(&argv, "%s add", ROUTE_PATH);
@@ -1700,10 +1676,10 @@ add_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
     bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: Haiku inet route add command failed");
     status = ret ? RTA_SUCCESS : RTA_ERROR;
 
-#else  /* if defined(TARGET_LINUX) */
+#else  /* if defined(ROUTE_NET_API) */
     msg(M_FATAL,
         "Sorry, but I don't know how to do 'route' commands on this operating system.  Try putting your routes in a --route-up script");
-#endif /* if defined(TARGET_LINUX) */
+#endif /* if defined(ROUTE_NET_API) */
 
     if (status == RTA_SUCCESS)
     {
@@ -1777,8 +1753,7 @@ add_route_ipv6(struct route_ipv6 *r6, const struct tuntap *tt, unsigned int flag
     const char *network = print_in6_addr(r6->network, 0, &gc);
     const char *gateway = print_in6_addr(r6->gateway, 0, &gc);
 
-#if defined(TARGET_DARWIN) || defined(TARGET_FREEBSD) || defined(TARGET_DRAGONFLY) \
-    || defined(TARGET_OPENBSD) || defined(TARGET_NETBSD)
+#if defined(TARGET_DARWIN) || defined(TARGET_OPENBSD) || defined(TARGET_NETBSD)
 
     /* the BSD platforms cannot specify gateway and interface independently,
      * but for link-local destinations, we MUST specify the interface, so
@@ -1830,7 +1805,7 @@ add_route_ipv6(struct route_ipv6 *r6, const struct tuntap *tt, unsigned int flag
         goto done;
     }
 
-#if defined(TARGET_LINUX)
+#if defined(ROUTE_NET_API)
     int metric = -1;
     if ((r6->flags & RT_METRIC_DEFINED) && (r6->metric > 0))
     {
@@ -1842,12 +1817,12 @@ add_route_ipv6(struct route_ipv6 *r6, const struct tuntap *tt, unsigned int flag
                                device, r6->table_id, metric);
     if (ret == -EEXIST)
     {
-        msg(D_ROUTE, "NOTE: Linux route add command failed because route exists");
+        msg(D_ROUTE, "NOTE: route add command failed because route exists");
         status = RTA_EEXIST;
     }
     else if (ret < 0)
     {
-        msg(M_WARN, "ERROR: Linux route add command failed");
+        msg(M_WARN, "ERROR: route add command failed");
         status = RTA_ERROR;
     }
 
@@ -1891,23 +1866,6 @@ add_route_ipv6(struct route_ipv6 *r6, const struct tuntap *tt, unsigned int flag
 
     argv_msg(D_ROUTE, &argv);
     bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: Solaris route add -inet6 command failed");
-    status = ret ? RTA_SUCCESS : RTA_ERROR;
-
-#elif defined(TARGET_FREEBSD) || defined(TARGET_DRAGONFLY)
-
-    argv_printf(&argv, "%s add -inet6 %s/%d", ROUTE_PATH, network, r6->netbits);
-
-    if (gateway_needed)
-    {
-        argv_printf_cat(&argv, "%s", gateway);
-    }
-    else
-    {
-        argv_printf_cat(&argv, "-iface %s", device);
-    }
-
-    argv_msg(D_ROUTE, &argv);
-    bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: *BSD route add -inet6 command failed");
     status = ret ? RTA_SUCCESS : RTA_ERROR;
 
 #elif defined(TARGET_DARWIN)
@@ -1960,10 +1918,10 @@ add_route_ipv6(struct route_ipv6 *r6, const struct tuntap *tt, unsigned int flag
     bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: Haiku inet6 route add command failed");
     status = ret ? RTA_SUCCESS : RTA_ERROR;
 
-#else  /* if defined(TARGET_LINUX) */
+#else  /* if defined(ROUTE_NET_API) */
     msg(M_FATAL,
         "Sorry, but I don't know how to do 'route ipv6' commands on this operating system.  Try putting your routes in a --route-up script");
-#endif /* if defined(TARGET_LINUX) */
+#endif /* if defined(ROUTE_NET_API) */
 
 done:
     if (status == RTA_SUCCESS)
@@ -1986,13 +1944,13 @@ static void
 delete_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
              const struct route_gateway_info *rgi, const struct env_set *es, openvpn_net_ctx_t *ctx)
 {
-#if !defined(TARGET_LINUX)
+#if !defined(ROUTE_NET_API)
     const char *network;
 #if !defined(TARGET_AIX)
     const char *netmask;
 #endif
     const char *gateway;
-#else /* if !defined(TARGET_LINUX) */
+#else /* if !defined(ROUTE_NET_API) */
     int metric;
 #endif
 
@@ -2004,7 +1962,7 @@ delete_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
     struct gc_arena gc = gc_new();
     struct argv argv = argv_new();
 
-#if !defined(TARGET_LINUX)
+#if !defined(ROUTE_NET_API)
     network = print_in_addr_t(r->network, 0, &gc);
 #if !defined(TARGET_AIX)
     netmask = print_in_addr_t(r->netmask, 0, &gc);
@@ -2013,7 +1971,7 @@ delete_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
 #endif
 
 
-#if defined(TARGET_LINUX)
+#if defined(ROUTE_NET_API)
     metric = -1;
     if (r->flags & RT_METRIC_DEFINED)
     {
@@ -2024,7 +1982,7 @@ delete_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
                          r->table_id, metric)
         < 0)
     {
-        msg(M_WARN, "ERROR: Linux route delete command failed");
+        msg(M_WARN, "ERROR: route delete command failed");
     }
 #elif defined(_WIN32)
 
@@ -2074,20 +2032,6 @@ delete_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
     argv_msg(D_ROUTE, &argv);
     openvpn_execve_check(&argv, es, 0, "ERROR: Solaris route delete command failed");
 
-#elif defined(TARGET_FREEBSD)
-
-    argv_printf(&argv, "%s delete -net %s %s %s", ROUTE_PATH, network, gateway, netmask);
-
-    argv_msg(D_ROUTE, &argv);
-    openvpn_execve_check(&argv, es, 0, "ERROR: FreeBSD route delete command failed");
-
-#elif defined(TARGET_DRAGONFLY)
-
-    argv_printf(&argv, "%s delete -net %s %s %s", ROUTE_PATH, network, gateway, netmask);
-
-    argv_msg(D_ROUTE, &argv);
-    openvpn_execve_check(&argv, es, 0, "ERROR: DragonFly route delete command failed");
-
 #elif defined(TARGET_DARWIN)
 
     if (is_on_link(r, flags, rgi))
@@ -2135,10 +2079,10 @@ delete_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
     argv_msg(D_ROUTE, &argv);
     openvpn_execve_check(&argv, es, 0, "ERROR: Haiku inet route delete command failed");
 
-#else  /* if defined(TARGET_LINUX) */
+#else  /* if defined(ROUTE_NET_API) */
     msg(M_FATAL,
         "Sorry, but I don't know how to do 'route' commands on this operating system.  Try putting your routes in a --route-up script");
-#endif /* if defined(TARGET_LINUX) */
+#endif /* if defined(ROUTE_NET_API) */
 
     r->flags &= ~RT_ADDED;
     argv_free(&argv);
@@ -2159,7 +2103,7 @@ delete_route_ipv6(const struct route_ipv6 *r6, const struct tuntap *tt, const st
     }
 
 #if !defined(_WIN32)
-#if !defined(TARGET_LINUX)
+#if !defined(ROUTE_NET_API)
     const char *gateway;
 #endif
 #if !defined(TARGET_SOLARIS)
@@ -2186,12 +2130,11 @@ delete_route_ipv6(const struct route_ipv6 *r6, const struct tuntap *tt, const st
     struct argv argv = argv_new();
 
     network = print_in6_addr(r6->network, 0, &gc);
-#if !defined(TARGET_LINUX) && !defined(_WIN32)
+#if !defined(ROUTE_NET_API) && !defined(_WIN32)
     gateway = print_in6_addr(r6->gateway, 0, &gc);
 #endif
 
-#if defined(TARGET_DARWIN) || defined(TARGET_FREEBSD) || defined(TARGET_DRAGONFLY) \
-    || defined(TARGET_OPENBSD) || defined(TARGET_NETBSD)
+#if defined(TARGET_DARWIN) || defined(TARGET_OPENBSD) || defined(TARGET_NETBSD)
 
     /* the BSD platforms cannot specify gateway and interface independently,
      * but for link-local destinations, we MUST specify the interface, so
@@ -2209,7 +2152,7 @@ delete_route_ipv6(const struct route_ipv6 *r6, const struct tuntap *tt, const st
 
     msg(D_ROUTE, "delete_route_ipv6(%s/%u)", network, r6->netbits);
 
-#if defined(TARGET_LINUX)
+#if defined(ROUTE_NET_API)
     int metric = -1;
     if ((r6->flags & RT_METRIC_DEFINED) && (r6->metric > 0))
     {
@@ -2220,7 +2163,7 @@ delete_route_ipv6(const struct route_ipv6 *r6, const struct tuntap *tt, const st
                          device, r6->table_id, metric)
         < 0)
     {
-        msg(M_WARN, "ERROR: Linux route v6 delete command failed");
+        msg(M_WARN, "ERROR: route v6 delete command failed");
     }
 
 #elif defined(_WIN32)
@@ -2241,22 +2184,6 @@ delete_route_ipv6(const struct route_ipv6 *r6, const struct tuntap *tt, const st
 
     argv_msg(D_ROUTE, &argv);
     openvpn_execve_check(&argv, es, 0, "ERROR: Solaris route delete -inet6 command failed");
-
-#elif defined(TARGET_FREEBSD) || defined(TARGET_DRAGONFLY)
-
-    argv_printf(&argv, "%s delete -inet6 %s/%d", ROUTE_PATH, network, r6->netbits);
-
-    if (gateway_needed)
-    {
-        argv_printf_cat(&argv, "%s", gateway);
-    }
-    else
-    {
-        argv_printf_cat(&argv, "-iface %s", device);
-    }
-
-    argv_msg(D_ROUTE, &argv);
-    openvpn_execve_check(&argv, es, 0, "ERROR: *BSD route delete -inet6 command failed");
 
 #elif defined(TARGET_DARWIN)
 
@@ -2310,10 +2237,10 @@ delete_route_ipv6(const struct route_ipv6 *r6, const struct tuntap *tt, const st
     argv_msg(D_ROUTE, &argv);
     openvpn_execve_check(&argv, es, 0, "ERROR: Haiku inet6 route delete command failed");
 
-#else  /* if defined(TARGET_LINUX) */
+#else  /* if defined(ROUTE_NET_API) */
     msg(M_FATAL,
         "Sorry, but I don't know how to do 'route ipv6' commands on this operating system.  Try putting your routes in a --route-down script");
-#endif /* if defined(TARGET_LINUX) */
+#endif /* if defined(ROUTE_NET_API) */
 
     argv_free(&argv);
     gc_free(&gc);

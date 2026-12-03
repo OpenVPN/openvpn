@@ -399,7 +399,10 @@ routing.
   table of the operating system, but with this option,
   a user defined routing table can be used instead.
 
-  (Supported on Linux only, on other platforms this is a no-op).
+  On FreeBSD, the table id is the FIB number. Without this option, routes
+  go to the FIB OpenVPN runs in (see :code:`setfib(1)`).
+
+  (Supported on Linux and FreeBSD only, on other platforms this is a no-op).
 
 --route args
   Add route to routing table after connection is established. Multiple

@@ -33,7 +33,7 @@ struct context;
 #include "networking_sitnl.h"
 #elif ENABLE_IPROUTE
 #include "networking_iproute2.h"
-#elif defined(TARGET_FREEBSD)
+#elif defined(TARGET_FREEBSD) || defined(TARGET_DRAGONFLY)
 typedef void *openvpn_net_ctx_t;
 typedef char openvpn_net_iface_t;
 #else  /* ifdef ENABLE_SITNL */
@@ -239,7 +239,8 @@ int net_addr_ptp_v4_del(const openvpn_net_ctx_t *ctx, const openvpn_net_iface_t 
 
 #endif /* ENABLE_SITNL || ENABLE_IPROUTE */
 
-#if defined(ENABLE_SITNL) || defined(ENABLE_IPROUTE) || defined(TARGET_FREEBSD)
+#if defined(ENABLE_SITNL) || defined(ENABLE_IPROUTE) || defined(TARGET_FREEBSD) \
+    || defined(TARGET_DRAGONFLY)
 /**
  * Add a route for an IPv4 address/network
  *
@@ -308,7 +309,7 @@ int net_route_v6_del(const openvpn_net_ctx_t *ctx, const struct in6_addr *dst, i
                      const struct in6_addr *gw, const openvpn_net_iface_t *iface, int table,
                      int metric);
 
-#endif /* ENABLE_SITNL || ENABLE_IPROUTE || TARGET_FREEBSD */
+#endif /* ENABLE_SITNL || ENABLE_IPROUTE || TARGET_FREEBSD || TARGET_DRAGONFLY */
 
 #if defined(ENABLE_SITNL) || defined(ENABLE_IPROUTE)
 
