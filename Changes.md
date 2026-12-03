@@ -10,7 +10,7 @@
   (Issue found & fix provided by Razvan Cojocaru <razvanc@mailbox.org>)
 
 - avoid CPU starvation bug in TLS handshake on mbedTLS builds when
-  receiving oversized certificiates (CVE-2026-135412).
+  receiving oversized certificates (CVE-2026-135412).
 
   (Issue reported by Arturs Parker and Jim Biniyaz, ResilientX Security,
    tracked in Github: OpenVPN/openvpn-private-issues#187)
@@ -36,7 +36,7 @@
 
 - dco: fix handling of "status" command on the management-interface
   during a reconnect with no active c2.tls_multi.  In some circumstances
-  it would just return "nothing" (confusing managment clients), in
+  it would just return "nothing" (confusing management clients), in
   other circumstances it could trigger an ASSERT() in dco_freebsd.c,
   or a NULL-pointer crash in dco_linux.c (GH OpenVPN/openvpn#1146).
 
@@ -57,8 +57,8 @@
 
 - ssl_openssl: don't log inline CRL contents
 
-  An inline <crl-verify> config would log the wrong string, ending up
-  with the full CRL in the log, not just the name / <<inline>> tag
+  An inline `<crl-verify>` config would log the wrong string, ending up
+  with the full CRL in the log, not just the name / `<<inline>>` tag
 
 - route: initialize the table of block-local routes
 
@@ -72,7 +72,7 @@
   are now always rejected (CVE-2026-135412 fix) - this is unlikely to have
   negative effects, as RFC5280 forbids "more than 20" already.
 
-- implement multi-line reponses for pkcs11-id commands, bringing those
+- implement multi-line responses for pkcs11-id commands, bringing those
   in line with the normal command/response/status protocol.  Only activated
   for management-clients that use "version 7" management.
 
