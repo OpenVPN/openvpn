@@ -20,6 +20,9 @@
  *  with this program; if not, see <https://www.gnu.org/licenses/>.
  */
 
+#ifndef TEST_COMMON_H
+#define TEST_COMMON_H
+
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,6 +34,7 @@
 
 /* Do we use cmocka < 2.0.0? */
 #ifndef HAVE_CMOCKA_VERSION_H
+
 #define HAVE_OLD_CMOCKA_API 1
 /* compat with various versions of cmocka.h
  * Older versions have LargestIntegralType. Newer
@@ -50,6 +54,20 @@
 #define cast_ptr_to_cmocka_value(x)           (x)
 #define assert_int_in_range(value, min, max)  assert_in_range((value), (min), (max))
 #define assert_uint_in_range(value, min, max) assert_in_range((value), (min), (max))
+
+typedef int ovpn_cmocka_line_t;
+
+#else
+
+#include <cmocka_version.h>
+
+/* handle differences in different 2.x versions */
+#if CMOCKA_VERSION_INT >= CM_VERSION_INT(2, 0, 3)
+typedef size_t ovpn_cmocka_line_t;
+#else
+typedef int ovpn_cmocka_line_t;
+#endif
+
 #endif
 
 /**
@@ -97,3 +115,5 @@ openvpn_test_get_srcdir_dir(char *buf, size_t bufsize, const char *filename)
 
     snprintf(buf, bufsize, "%s/%s", srcdir, filename);
 }
+
+#endif

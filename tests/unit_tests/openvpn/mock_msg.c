@@ -25,18 +25,21 @@
 #endif
 
 #include <stdarg.h>
-#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <setjmp.h>
-#include <stdint.h>
-#ifndef NO_CMOCKA
-#include <cmocka.h>
-#endif
 
 #include "errlevel.h"
 #include "error.h"
 #include "mock_msg.h"
+
+#ifndef NO_CMOCKA
+#include <stddef.h>
+#include <setjmp.h>
+#include <stdint.h>
+#include <cmocka.h>
+
+#include "test_common.h"
+#endif
 
 msglvl_t x_debug_level = 0; /* Default to (almost) no debugging output */
 msglvl_t print_x_debug_level = 0;
@@ -115,7 +118,7 @@ x_msg(const msglvl_t flags, const char *format, ...)
 void
 assert_failed(const char *filename, int line, const char *condition)
 {
-    mock_assert(false, condition ? condition : "", filename, line);
+    mock_assert(false, condition ? condition : "", filename, (ovpn_cmocka_line_t)line);
     /* Keep compiler happy.  Should not happen, mock_assert() does not return */
     exit(1);
 }
