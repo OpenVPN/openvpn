@@ -16,6 +16,7 @@ DISTCLEANFILES = \
        $(builddir)/sample-plugins/Makefile
 
 EXTRA_DIST = \
+	management \
 	sample-plugins \
 	sample-config-files \
 	sample-keys \
