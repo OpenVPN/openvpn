@@ -423,3 +423,179 @@ test_find_tlv_empty_payload(void **state)
 
     gc_free(&gc);
 }
+
+/* A payload of nothing but a probe request is found, fields and all. */
+void
+test_probe_request_find(void **state)
+{
+    struct gc_arena gc = gc_new();
+    struct buffer buf = alloc_buf_gc(128, &gc);
+
+    const struct probe_request in = {
+        .request_id = 0xdeadbeefcafef00dULL,
+        .timestamp = 0x1122334455667788ULL,
+        .flags = PROBE_REQUEST_FLAG_PROBE_ONLY,
+    };
+    assert_true(probe_request_write(&buf, &in));
+
+    struct probe_request out = { 0 };
+    assert_true(probe_request_find(&buf, &out));
+    assert_true(out.request_id == in.request_id);
+    assert_true(out.timestamp == in.timestamp);
+    assert_int_equal(out.flags, in.flags);
+
+    gc_free(&gc);
+}
+
+/* A TLV of another type that is marked optional is skipped, so the request is
+ * still found behind one. */
+void
+test_probe_request_find_skips_unknown(void **state)
+{
+    struct gc_arena gc = gc_new();
+    struct buffer buf = alloc_buf_gc(128, &gc);
+
+    assert_true(ctrl_msg_tlv_write_header(&buf, 0x7ff, true, 4));
+    assert_true(buf_write_u32(&buf, 0xcafef00d));
+    const struct probe_request in = { .timestamp = 42 };
+    assert_true(probe_request_write(&buf, &in));
+
+    struct probe_request out = { 0 };
+    assert_true(probe_request_find(&buf, &out));
+    assert_true(out.timestamp == 42);
+
+    gc_free(&gc);
+}
+
+/* A TLV we do not know that is not marked optional carries something its
+ * sender requires us to act on, so the message is rejected whether that TLV
+ * comes before or after the request. */
+void
+test_probe_request_find_rejects_unknown_mandatory(void **state)
+{
+    struct gc_arena gc = gc_new();
+    const struct probe_request in = { .timestamp = 42 };
+
+    struct buffer before = alloc_buf_gc(128, &gc);
+    assert_true(ctrl_msg_tlv_write_header(&before, 0x7ff, false, 4));
+    assert_true(buf_write_u32(&before, 0xcafef00d));
+    assert_true(probe_request_write(&before, &in));
+
+    struct buffer after = alloc_buf_gc(128, &gc);
+    assert_true(probe_request_write(&after, &in));
+    assert_true(ctrl_msg_tlv_write_header(&after, 0x7ff, false, 4));
+    assert_true(buf_write_u32(&after, 0xcafef00d));
+
+    struct probe_request out = { 0 };
+    assert_false(probe_request_find(&before, &out));
+    assert_false(probe_request_find(&after, &out));
+
+    gc_free(&gc);
+}
+
+/* A payload that holds no probe request at all. */
+void
+test_probe_request_find_missing(void **state)
+{
+    struct gc_arena gc = gc_new();
+    struct buffer buf = alloc_buf_gc(128, &gc);
+
+    assert_true(ctrl_msg_tlv_write_header(&buf, 0x7ff, true, 4));
+    assert_true(buf_write_u32(&buf, 0));
+
+    struct probe_request out = { 0 };
+    assert_false(probe_request_find(&buf, &out));
+
+    gc_free(&gc);
+}
+
+/* A probe reply is not a probe request: a server handed one must not answer
+ * it. The reply TLV is mandatory, so it rejects the message rather than
+ * being skipped. */
+void
+test_probe_request_find_reply_tlv(void **state)
+{
+    struct gc_arena gc = gc_new();
+    struct buffer buf = alloc_buf_gc(128, &gc);
+
+    const struct probe_reply in = { .request_id = 42 };
+    assert_true(probe_reply_write(&buf, &in));
+
+    struct probe_request out = { 0 };
+    assert_false(probe_request_find(&buf, &out));
+
+    gc_free(&gc);
+}
+
+/* The window is inclusive and symmetric: a client clock that is behind is
+ * treated like one that is ahead. */
+void
+test_probe_timestamp_in_window(void **state)
+{
+    const uint64_t now = 1000000;
+    const uint64_t window = 30;
+
+    assert_true(probe_timestamp_in_window(now, now, window));
+    assert_true(probe_timestamp_in_window(now - window, now, window));
+    assert_true(probe_timestamp_in_window(now + window, now, window));
+    assert_false(probe_timestamp_in_window(now - window - 1, now, window));
+    assert_false(probe_timestamp_in_window(now + window + 1, now, window));
+
+    /* a timestamp of 0, and one near the end of the range, must not wrap into
+     * the window */
+    assert_false(probe_timestamp_in_window(0, now, window));
+    assert_false(probe_timestamp_in_window(UINT64_MAX, now, window));
+}
+
+/* A well-formed request with a timestamp inside the window. */
+void
+test_probe_request_check_valid(void **state)
+{
+    struct gc_arena gc = gc_new();
+    struct buffer buf = alloc_buf_gc(128, &gc);
+
+    const uint64_t now = 1000000;
+    const struct probe_request in = { .request_id = 1, .timestamp = now };
+    assert_true(probe_request_write(&buf, &in));
+
+    struct probe_request req = { 0 };
+    assert_int_equal(probe_request_check(&buf, now, 30, &req), PROBE_OK);
+    assert_true(req.request_id == 1);
+
+    gc_free(&gc);
+}
+
+/* One whose timestamp is outside it is stale rather than invalid, and is
+ * still handed back so that the caller can answer it if it decides to. */
+void
+test_probe_request_check_stale(void **state)
+{
+    struct gc_arena gc = gc_new();
+    struct buffer buf = alloc_buf_gc(128, &gc);
+
+    const uint64_t now = 1000000;
+    const struct probe_request in = { .request_id = 7, .timestamp = now - 1000 };
+    assert_true(probe_request_write(&buf, &in));
+
+    struct probe_request req = { 0 };
+    assert_int_equal(probe_request_check(&buf, now, 30, &req), PROBE_STALE);
+    assert_true(req.request_id == 7);
+
+    gc_free(&gc);
+}
+
+/* A payload with no request in it has nothing to answer. */
+void
+test_probe_request_check_no_request(void **state)
+{
+    struct gc_arena gc = gc_new();
+    struct buffer buf = alloc_buf_gc(128, &gc);
+
+    assert_true(ctrl_msg_tlv_write_header(&buf, 0x7ff, true, 4));
+    assert_true(buf_write_u32(&buf, 0));
+
+    struct probe_request req;
+    assert_int_equal(probe_request_check(&buf, 1000000, 30, &req), PROBE_INVALID);
+
+    gc_free(&gc);
+}

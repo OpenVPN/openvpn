@@ -117,6 +117,10 @@ bool ctrl_msg_tlv_next(struct buffer *buf, struct ctrl_msg_tlv_header *hdr, stru
  * whole sequence is walked even once the wanted TLV has been found. A message
  * carrying several mandatory TLVs walks them with ctrl_msg_tlv_next() instead.
  *
+ * The optional flag is consulted only for the types the caller did not ask
+ * for: it says whether a TLV may be ignored when its type is not understood,
+ * so it carries nothing for wanted_type, which is matched on the type alone.
+ *
  * On success value covers exactly the found TLV's value bytes; as in
  * ctrl_msg_tlv_next(), a header claiming more bytes than payload holds is
  * rejected rather than reported as found. payload is consumed as it is read.

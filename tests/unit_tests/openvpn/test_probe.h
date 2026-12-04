@@ -51,4 +51,22 @@ void test_find_tlv_rejects_duplicate(void **state);
 
 void test_find_tlv_empty_payload(void **state);
 
+void test_probe_request_find(void **state);
+
+void test_probe_request_find_skips_unknown(void **state);
+
+void test_probe_request_find_rejects_unknown_mandatory(void **state);
+
+void test_probe_request_find_missing(void **state);
+
+void test_probe_request_find_reply_tlv(void **state);
+
+void test_probe_timestamp_in_window(void **state);
+
+void test_probe_request_check_valid(void **state);
+
+void test_probe_request_check_stale(void **state);
+
+void test_probe_request_check_no_request(void **state);
+
 #endif

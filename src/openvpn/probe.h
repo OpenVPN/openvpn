@@ -138,4 +138,61 @@ bool probe_reply_write(struct buffer *buf, const struct probe_reply *r);
  */
 bool probe_reply_read(struct buffer *buf, struct probe_reply *r);
 
+/**
+ * Find the probe request TLV in the payload of a received P_CONTROL_V2
+ * message and parse it.
+ *
+ * A TLV of another type is skipped if it is marked optional and rejects the
+ * whole message if it is not, as ctrl_msg_find_tlv() defines. payload is
+ * consumed as it is read.
+ *
+ * @param payload  the message payload, positioned at the first TLV
+ * @param req      filled with the probe request on success
+ * @return true if the payload holds exactly one well-formed probe request
+ */
+bool probe_request_find(struct buffer *payload, struct probe_request *req);
+
+/**
+ * Is the timestamp of a probe request close enough to our own clock?
+ *
+ * This is how a server bounds the age of the requests it answers, and with it
+ * for how long a captured request can be replayed against it. The window is
+ * the caller's to choose: it has to be wide enough for a client that has no
+ * proper clock synchronisation, so it cannot be tight.
+ *
+ * @param probe_ts     the timestamp from the probe request, UNIX seconds
+ * @param now          the current time, UNIX seconds
+ * @param window_secs  the largest difference allowed, in either direction
+ * @return true if probe_ts and now are no more than window_secs apart
+ */
+bool probe_timestamp_in_window(uint64_t probe_ts, uint64_t now, uint64_t window_secs);
+
+/** what probe_request_check() made of a received message */
+enum probe_verdict
+{
+    PROBE_INVALID, /**< it holds no probe request, so there is nothing to answer */
+    PROBE_STALE,   /**< a probe request, but its timestamp is outside the window */
+    PROBE_OK,      /**< a probe request whose timestamp is inside the window */
+};
+
+/**
+ * Classify the payload of a received P_CONTROL_V2 message: probe_request_find()
+ * followed by probe_timestamp_in_window().
+ *
+ * A stale request is reported apart from an invalid one rather than folded
+ * into it, because the two deserve different treatment. A replayed request and
+ * one from a client with an unsynchronised clock are indistinguishable here, so
+ * a server that dropped every stale request would lock that client out. What to
+ * do instead is left to the caller, which also builds the reply.
+ *
+ * @param payload      the message payload, consumed as it is read
+ * @param now          the current time, UNIX seconds
+ * @param window_secs  the largest difference allowed, in either direction
+ * @param req          filled with the probe request unless the verdict is
+ *                     PROBE_INVALID, so that a reply can echo its request_id
+ * @return what the payload turned out to be
+ */
+enum probe_verdict probe_request_check(struct buffer *payload, uint64_t now, uint64_t window_secs,
+                                       struct probe_request *req);
+
 #endif /* ifndef PROBE_H */

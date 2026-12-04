@@ -92,3 +92,31 @@ probe_reply_read(struct buffer *buf, struct probe_reply *r)
     }
     return true;
 }
+
+bool
+probe_request_find(struct buffer *payload, struct probe_request *req)
+{
+    struct buffer value;
+    return ctrl_msg_find_tlv(payload, TLV_TYPE_PROBE_REQUEST, &value)
+           && probe_request_read(&value, req);
+}
+
+bool
+probe_timestamp_in_window(uint64_t probe_ts, uint64_t now, uint64_t window_secs)
+{
+    /* both clocks are unsigned and either may be ahead, so subtract the
+     * smaller from the larger rather than letting the difference wrap */
+    uint64_t diff = (now > probe_ts) ? (now - probe_ts) : (probe_ts - now);
+    return diff <= window_secs;
+}
+
+enum probe_verdict
+probe_request_check(struct buffer *payload, uint64_t now, uint64_t window_secs,
+                    struct probe_request *req)
+{
+    if (!probe_request_find(payload, req))
+    {
+        return PROBE_INVALID;
+    }
+    return probe_timestamp_in_window(req->timestamp, now, window_secs) ? PROBE_OK : PROBE_STALE;
+}
