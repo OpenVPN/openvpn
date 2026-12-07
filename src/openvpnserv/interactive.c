@@ -4289,7 +4289,7 @@ ServiceStartInteractive(DWORD dwArgc, LPWSTR *lpszArgv)
             }
             else if (connect_error != ERROR_IO_PENDING)
             {
-                MsgToEventLog(M_SYSERR, L"Could not connect pipe");
+                error = MsgToEventLog(M_SYSERR, L"Could not connect pipe");
                 break;
             }
         }
@@ -4348,10 +4348,7 @@ ServiceStartInteractive(DWORD dwArgc, LPWSTR *lpszArgv)
             CancelIo(pipe);
             if (error == WAIT_FAILED)
             {
-                MsgToEventLog(M_SYSERR, L"WaitForMultipleObjects failed");
-                SetEvent(exit_event);
-                /* Give some time for worker threads to exit and then terminate */
-                Sleep(1000);
+                error = MsgToEventLog(M_SYSERR, L"WaitForMultipleObjects failed");
                 break;
             }
             if (!threads)
@@ -4369,6 +4366,20 @@ ServiceStartInteractive(DWORD dwArgc, LPWSTR *lpszArgv)
             CloseHandleEx(&thread);
         }
     }
+
+    /* Let worker threads undo their changes before stopping */
+    if (threads)
+    {
+        status.dwCurrentState = SERVICE_STOP_PENDING;
+        ReportStatusToSCMgr(service, &status);
+        SetEvent(exit_event);
+        /* handles[0] is io_event, the rest are the worker threads */
+        if (WaitForMultipleObjects(handle_count - 1, handles + 1, TRUE, INFINITE) == WAIT_FAILED)
+        {
+            Sleep(5000); /* if we can't wait, give some time */
+        }
+    }
+    CloseHandleEx(&pipe);
 
 out:
     FreeWaitHandles(handles);
