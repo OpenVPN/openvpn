@@ -145,8 +145,10 @@ struct key_type
 
 /**
  * Container for unidirectional cipher and HMAC %key material.
- * @ingroup control_processor. This is used as a wire format/file format
- * key, so it cannot be changed to add fields or change the length of fields
+ * @ingroup control_processor
+ *
+ * This is used as a wire format/file format key, so it cannot be changed
+ * to add fields or change the length of fields.
  */
 struct key
 {
