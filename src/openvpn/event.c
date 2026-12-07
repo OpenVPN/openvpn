@@ -486,11 +486,6 @@ we_wait(struct event_set *es, const struct timeval *tv, struct event_set_return 
 #endif
 }
 
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wsign-conversion"
-#endif
-
 static struct event_set *
 we_init(int *maxevents, unsigned int flags)
 {
@@ -519,26 +514,17 @@ we_init(int *maxevents, unsigned int flags)
     *maxevents = min_int(*maxevents, WSA_MAXIMUM_WAIT_EVENTS);
 
     /* Allocate space for Win32 event handles */
-    ALLOC_ARRAY_CLEAR(wes->events, HANDLE, wes->capacity);
+    ALLOC_ARRAY_CLEAR(wes->events, HANDLE, (size_t)wes->capacity);
 
     /* Allocate space for event_set_return objects */
-    ALLOC_ARRAY_CLEAR(wes->esr, struct event_set_return, wes->capacity);
+    ALLOC_ARRAY_CLEAR(wes->esr, struct event_set_return, (size_t)wes->capacity);
 
     dmsg(D_EVENT_WAIT, "WE_INIT maxevents=%d capacity=%d", *maxevents, wes->capacity);
 
     return (struct event_set *)wes;
 }
 
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
-
 #endif /* _WIN32 */
-
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wsign-conversion"
-#endif
 
 #if EPOLL
 
@@ -695,7 +681,7 @@ ep_init(int *maxevents, unsigned int flags)
     /* allocate space for epoll_wait return */
     ASSERT(*maxevents > 0);
     eps->maxevents = *maxevents;
-    ALLOC_ARRAY_CLEAR(eps->events, struct epoll_event, eps->maxevents);
+    ALLOC_ARRAY_CLEAR(eps->events, struct epoll_event, (size_t)eps->maxevents);
 
     /* set epoll control fd */
     eps->epfd = fd;
@@ -905,10 +891,10 @@ po_init(int *maxevents, unsigned int flags)
     pos->capacity = *maxevents;
 
     /* Allocate space for pollfd structures to be passed to poll() */
-    ALLOC_ARRAY_CLEAR(pos->events, struct pollfd, pos->capacity);
+    ALLOC_ARRAY_CLEAR(pos->events, struct pollfd, (size_t)pos->capacity);
 
     /* Allocate space for event_set_return objects */
-    ALLOC_ARRAY_CLEAR(pos->args, void *, pos->capacity);
+    ALLOC_ARRAY_CLEAR(pos->args, void *, (size_t)pos->capacity);
 
     return (struct event_set *)pos;
 }
@@ -1129,15 +1115,11 @@ se_init(int *maxevents, unsigned int flags)
     ses->capacity = SELECT_MAX_FDS;
 
     /* Allocate space for event_set_return void * args */
-    ALLOC_ARRAY_CLEAR(ses->args, void *, ses->capacity);
+    ALLOC_ARRAY_CLEAR(ses->args, void *, (size_t)ses->capacity);
 
     return (struct event_set *)ses;
 }
 #endif /* SELECT */
-
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 static struct event_set *
 event_set_init_simple(int *maxevents, unsigned int flags)
