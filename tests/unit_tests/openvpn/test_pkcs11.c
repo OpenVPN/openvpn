@@ -33,6 +33,7 @@
 #include "cert_data.h"
 #include "pkcs11.h"
 #include "ssl.h"
+#include "openssl_compat.h"
 
 #include <setjmp.h>
 #include <cmocka.h>
@@ -50,10 +51,10 @@ struct management *management; /* global */
 void
 crypto_print_openssl_errors(const unsigned int flags)
 {
-    unsigned long e;
+    openssl_err_t e;
     while ((e = ERR_get_error()))
     {
-        msg(flags, "OpenSSL error %lu: %s", e, ERR_error_string(e, NULL));
+        msg(flags, "OpenSSL error %zu: %s", (size_t)e, ERR_error_string(e, NULL));
     }
 }
 #endif
@@ -183,7 +184,7 @@ get_user_pass_cr(struct user_pass *up, const char *auth_file, const char *prefix
 static void
 sha1_fingerprint(X509 *x509, uint8_t *hash, int capacity)
 {
-    assert_true(capacity >= EVP_MD_size(EVP_sha1()));
+    assert_true(capacity >= (int)EVP_MD_size(EVP_sha1()));
     assert_int_equal(X509_digest(x509, EVP_sha1(), hash, NULL), 1);
 }
 
