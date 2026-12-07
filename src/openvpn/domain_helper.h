@@ -21,6 +21,16 @@
  *  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
  */
 
+/**
+ * Check if a character is allowed in a domain name
+ *
+ * Besides letters and digits, dots, dashes and underscores are allowed.
+ * Non-ASCII bytes are accepted as well, so that UTF-8 encoded names pass.
+ *
+ * @param  c        character to check
+ *
+ * @return bool to indicate if the character is allowed
+ */
 static inline bool
 is_allowed_domain_ascii(unsigned char c)
 {
@@ -30,6 +40,13 @@ is_allowed_domain_ascii(unsigned char c)
            || c == '.' || c == '-' || c == '_' || c >= 0x80;
 }
 
+/**
+ * Check if a domain name contains only allowed characters
+ *
+ * @param  domain   NUL terminated domain name
+ *
+ * @return bool to indicate if the domain name is valid
+ */
 static inline bool
 validate_domain(const char *domain)
 {
