@@ -256,7 +256,7 @@ digest_sign(EVP_PKEY *pkey)
 
     if (!mctx || EVP_DigestSignInit_ex(mctx, &pctx, mdname, NULL, NULL, pkey, params) <= 0)
     {
-        fail_msg("Failed to initialize EVP_DigestSignInit_ex()");
+        fail_msg("%s", "Failed to initialize EVP_DigestSignInit_ex()");
         goto done;
     }
 
@@ -266,7 +266,7 @@ digest_sign(EVP_PKEY *pkey)
 
     if ((sig = test_calloc(1, siglen)) == NULL)
     {
-        fail_msg("Out of memory");
+        fail_msg("%s", "Out of memory");
     }
     assert_int_equal(EVP_DigestSign(mctx, sig, &siglen, (uint8_t *)test_msg, strlen(test_msg)), 1);
 
