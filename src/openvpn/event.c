@@ -964,8 +964,8 @@ se_del(struct event_set *es, event_t event)
 
     if (event >= 0 && event < ses->capacity)
     {
-        FD_CLR(event, &ses->readfds);
-        FD_CLR(event, &ses->writefds);
+        FD_CLR((unsigned int)event, &ses->readfds);
+        FD_CLR((unsigned int)event, &ses->writefds);
         ses->args[event] = NULL;
     }
     else
@@ -1006,7 +1006,7 @@ se_ctl(struct event_set *es, event_t event, unsigned int rwflags, void *arg)
             }
             else
             {
-                FD_CLR(event, &ses->readfds);
+                FD_CLR((unsigned int)event, &ses->readfds);
             }
             if (rwflags & EVENT_WRITE)
             {
@@ -1014,7 +1014,7 @@ se_ctl(struct event_set *es, event_t event, unsigned int rwflags, void *arg)
             }
             else
             {
-                FD_CLR(event, &ses->writefds);
+                FD_CLR((unsigned int)event, &ses->writefds);
             }
         }
     }
@@ -1029,11 +1029,11 @@ static int
 se_wait_return(struct se_set *ses, const fd_set *read, const fd_set *write, struct event_set_return *out,
                int outlen)
 {
-    int i, j = 0;
-    for (i = 0; i <= ses->maxfd && j < outlen; ++i)
+    int j = 0;
+    for (int i = 0; i <= ses->maxfd && j < outlen; ++i)
     {
-        const bool r = FD_ISSET(i, read);
-        const bool w = FD_ISSET(i, write);
+        const bool r = FD_ISSET((unsigned int)i, read);
+        const bool w = FD_ISSET((unsigned int)i, write);
         if (r || w)
         {
             out->rwflags = 0;

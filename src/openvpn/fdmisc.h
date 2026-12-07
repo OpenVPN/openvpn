@@ -35,23 +35,19 @@ void set_nonblock(socket_descriptor_t fd);
 
 void set_cloexec(socket_descriptor_t fd);
 
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wsign-conversion"
-#endif
-
 static inline void
 openvpn_fd_set(socket_descriptor_t fd, fd_set *setp)
 {
 #ifndef _WIN32 /* The Windows FD_SET() implementation does not overflow */
     ASSERT(fd >= 0 && fd < FD_SETSIZE);
-#endif
+    /* fd is known to be non-negative here; the cast avoids
+     * -Wsign-conversion with libc implementations (e.g. musl)
+     * whose FD_SET() does unsigned arithmetic on the descriptor */
+    FD_SET((unsigned int)fd, setp);
+#else
     FD_SET(fd, setp);
+#endif
 }
 #undef FD_SET /* prevent direct use of FD_SET() */
 
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
-
-#endif /* FD_MISC_H */
+#endif        /* FD_MISC_H */
