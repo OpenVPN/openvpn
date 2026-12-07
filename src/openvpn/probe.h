@@ -167,6 +167,13 @@ bool probe_request_find(struct buffer *payload, struct probe_request *req);
  */
 bool probe_timestamp_in_window(uint64_t probe_ts, uint64_t now, uint64_t window_secs);
 
+/* How far a probe request's timestamp may be from ours for the request to
+ * count as current. The protocol leaves this to the server and gives 10
+ * seconds only as an example; a minute of clock skew is common in the field,
+ * and a client beyond it is not locked out, it is answered from the smaller
+ * budget the server keeps for stale requests. */
+#define PROBE_TIMESTAMP_WINDOW 60
+
 /** what probe_request_check() made of a received message */
 enum probe_verdict
 {

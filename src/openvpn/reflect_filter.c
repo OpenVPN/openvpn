@@ -44,7 +44,7 @@ reflect_filter_rate_limit_check(struct initial_packet_rate_limit *irl)
     if (now > irl->last_period_reset + irl->period_length)
     {
         int64_t dropped = irl->curr_period_counter - irl->max_per_period;
-        if (dropped > 0)
+        if (dropped > 0 && !irl->quiet)
         {
             msg(D_TLS_DEBUG_LOW,
                 "Dropped %" PRId64 " initial handshake packets"
@@ -60,7 +60,7 @@ reflect_filter_rate_limit_check(struct initial_packet_rate_limit *irl)
 
     bool over_limit = irl->curr_period_counter > irl->max_per_period;
 
-    if (over_limit && !irl->warning_displayed)
+    if (over_limit && !irl->warning_displayed && !irl->quiet)
     {
         msg(M_WARN,
             "Note: --connect-freq-initial %" PRId64 " %d rate limit "
@@ -96,6 +96,7 @@ initial_rate_limit_init(int max_per_period, int period_length)
     irl->curr_period_counter = 0;
     irl->last_period_reset = 0;
     irl->warning_displayed = false;
+    irl->quiet = false;
 
     return irl;
 }

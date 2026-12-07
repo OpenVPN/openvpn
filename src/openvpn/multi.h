@@ -194,6 +194,8 @@ struct multi_context
     struct ifconfig_pool *ifconfig_pool;
     struct frequency_limit *new_connection_limiter;
     struct initial_packet_rate_limit *initial_rate_limiter;
+    /** budget for answering probe requests whose timestamp is stale */
+    struct initial_packet_rate_limit *stale_probe_limiter;
     struct mroute_helper *route_helper;
     struct multi_reap *reaper;
     struct mroute_addr local;

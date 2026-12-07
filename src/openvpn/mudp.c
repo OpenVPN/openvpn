@@ -34,6 +34,7 @@
 #include "memdbg.h"
 #include "ssl_pkt.h"
 #include "sid_hash.h"
+#include "probe.h"
 
 #ifdef HAVE_SYS_INOTIFY_H
 #include <sys/inotify.h>
@@ -88,6 +89,34 @@ send_hmac_reset_packet(struct multi_context *m, struct tls_pre_decrypt_state *st
 
     send_standalone_reply(m, &buf, "Connection Attempt",
                           "Reset packet from client, sending HMAC based reset challenge", sock);
+}
+
+/* Send a probe reply back to the peer that sent us a probe request,
+ * synchronously and without keeping any state, as the reset path does. */
+static void
+send_probe_reply(struct multi_context *m, struct tls_pre_decrypt_state *state,
+                 const struct tls_auth_standalone *tas, const struct probe_reply *reply,
+                 const struct session_id *own_sid, struct link_socket *sock)
+{
+    struct gc_arena gc = gc_new();
+
+    /* the message is the reply TLV and nothing else */
+    struct buffer payload = alloc_buf_gc(CTRL_MSG_TLV_HEADER_LEN + PROBE_REPLY_LEN, &gc);
+    if (!probe_reply_write(&payload, reply))
+    {
+        gc_free(&gc);
+        return;
+    }
+
+    reset_packet_id_send(&state->tls_wrap_tmp.opt.packet_id.send);
+    state->tls_wrap_tmp.opt.packet_id.rec.initialized = true;
+
+    struct buffer buf =
+        tls_wrap_control_v2_standalone(&state->tls_wrap_tmp, tas, own_sid, &payload);
+    send_standalone_reply(m, &buf, "Server Probe", "Probe request from client, sending probe reply",
+                          sock);
+
+    gc_free(&gc);
 }
 
 /**
@@ -226,6 +255,44 @@ do_pre_decrypt_check(struct multi_context *m, struct tls_pre_decrypt_state *stat
         gc_free(&gc);
 
         return action;
+    }
+    else if (verdict == VERDICT_VALID_CONTROL_V2)
+    {
+        /* read_control_auth() has taken off the opcode, the session id and
+         * any wrapping, so newbuf is positioned at the TLVs. */
+        struct probe_request req = { 0 };
+        enum probe_verdict probe =
+            probe_request_check(&state->newbuf, (uint64_t)now, PROBE_TIMESTAMP_WINDOW, &req);
+        if (probe == PROBE_INVALID)
+        {
+            return PRE_DECRYPT_NO_ACTION;
+        }
+
+        /* Check the stale budget first. Refused stale probes should not
+         * deplete the main budget. */
+        if (probe == PROBE_STALE && !reflect_filter_rate_limit_check(m->stale_probe_limiter))
+        {
+            return PRE_DECRYPT_NO_ACTION;
+        }
+
+        /* Charged only now that a reply is going out, so that the probes we
+         * answer are capped exactly like the resets we answer. */
+        if (!reflect_filter_rate_limit_check(m->initial_rate_limiter))
+        {
+            return PRE_DECRYPT_NO_ACTION;
+        }
+
+        struct probe_reply reply = { .request_id = req.request_id };
+
+        /* We answer with the handshake's own stateless cookie, so we keep
+         * nothing per probe and the reply can later stand in for our reset. */
+        struct session_id sid =
+            calculate_session_id_hmac(state->peer_session_id, from, hmac_key, handwindow, 0);
+
+        send_probe_reply(m, state, tas, &reply, &sid, sock);
+
+        /* a probe never creates a session */
+        return PRE_DECRYPT_NO_ACTION;
     }
 
     /* VERDICT_INVALID */

@@ -44,6 +44,11 @@ struct initial_packet_rate_limit
     /* we want to warn once per period that packets are being started to
      * be dropped */
     bool warning_displayed;
+
+    /* drop silently: no warning and no per-period summary in the log. For a
+     * limiter that caps something an attacker can trigger at will, where the
+     * log messages would only turn the flood into a second flood */
+    bool quiet;
 };
 
 

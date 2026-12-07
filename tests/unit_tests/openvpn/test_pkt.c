@@ -38,6 +38,7 @@
 #include "options.h"
 #include "ssl_backend.h"
 #include "control_msg.h"
+#include "probe.h"
 #include "ssl_pkt.h"
 #include "tls_crypt.h"
 
@@ -784,6 +785,119 @@ test_wkc_not_appended_without_key(void **ut_state)
     free_tas(&tas);
 }
 
+/* Wrap a probe request as a standalone P_CONTROL_V2 with the client side of a
+ * tls-auth/tls-crypt pair (or with neither), run it through the server's
+ * stateless first-packet path, and check the verdict, the recovered session id
+ * and the payload. This is the chain mudp.c walks for a probe. */
+static void
+control_v2_standalone_roundtrip(struct tls_auth_standalone *tas_client,
+                                struct tls_auth_standalone *tas_server)
+{
+    struct link_socket_actual from = { 0 };
+    struct tls_pre_decrypt_state state = { 0 };
+    struct session_id sid = { { 0x0b, 1, 2, 3, 4, 5, 6, 0x0b } };
+
+    const struct probe_request req = {
+        .request_id = 0xdeadbeefcafef00dULL,
+        .timestamp = 0x22446688,
+        .flags = PROBE_REQUEST_FLAG_PROBE_ONLY,
+    };
+    struct buffer payload = alloc_buf(64);
+    assert_true(probe_request_write(&payload, &req));
+
+    /* Client side: opcode, session id and the wrapping around the bare TLVs,
+     * with none of the reliability layer's fields. */
+    struct buffer buf =
+        tls_wrap_control_v2_standalone(&tas_client->tls_wrap, tas_client, &sid, &payload);
+    assert_int_equal((BPTR(&buf))[0] >> P_OPCODE_SHIFT, P_CONTROL_V2);
+
+    /* Server side: the stateless path must take the opcode, verify the
+     * wrapping and leave exactly the TLVs in newbuf, which is what the probe
+     * parser is then handed. */
+    enum first_packet_verdict verdict = tls_pre_decrypt_lite(tas_server, &state, &from, &buf);
+    assert_int_equal(verdict, VERDICT_VALID_CONTROL_V2);
+    assert_memory_equal(state.peer_session_id.id, sid.id, SID_SIZE);
+    assert_int_equal(BLEN(&state.newbuf), BLEN(&payload));
+    assert_memory_equal(BPTR(&state.newbuf), BPTR(&payload), BLENZ(&payload));
+
+    struct probe_request got = { 0 };
+    assert_int_equal(probe_request_check(&state.newbuf, req.timestamp, 30, &got), PROBE_OK);
+    assert_true(got.request_id == req.request_id);
+    free_tls_pre_decrypt_state(&state);
+
+    /* Flipping any single byte must fail authentication: the flip runs over
+     * the opcode, session id, packet id, HMAC or tag and payload alike. Not
+     * for TLS_WRAP_NONE, where an altered payload is legitimately accepted. */
+    if (tas_server->tls_wrap.mode != TLS_WRAP_NONE)
+    {
+        struct buffer copy = alloc_buf(BLENZ(&buf));
+        for (int i = 0; i < BLEN(&buf); i++)
+        {
+            buf_reset_len(&copy);
+            buf_write(&copy, BPTR(&buf), BLENZ(&buf));
+            (BPTR(&copy))[i] ^= 0xff;
+            struct tls_pre_decrypt_state tstate = { 0 };
+            verdict = tls_pre_decrypt_lite(tas_server, &tstate, &from, &copy);
+            assert_int_equal(verdict, VERDICT_INVALID);
+            free_tls_pre_decrypt_state(&tstate);
+        }
+        free_buf(&copy);
+    }
+
+    free_buf(&payload);
+}
+
+static void
+test_control_v2_standalone_plain(void **ut_state)
+{
+    struct tls_auth_standalone tas = { 0 };
+    struct frame frame = { .buf = { .headroom = 200, .payload_size = 1400 }, 0 };
+    tas.frame = frame;
+    tas.tls_wrap.mode = TLS_WRAP_NONE;
+    tas.workbuf = alloc_buf(1600);
+
+    control_v2_standalone_roundtrip(&tas, &tas);
+
+    free_tas(&tas);
+}
+
+static void
+test_control_v2_standalone_tls_auth(void **ut_state)
+{
+    struct tls_auth_standalone tas_server = init_tas_auth(KEY_DIRECTION_NORMAL);
+    struct tls_auth_standalone tas_client = init_tas_auth(KEY_DIRECTION_INVERSE);
+    packet_id_init(&tas_client.tls_wrap.opt.packet_id, 5, 5, "UNITTEST", 0);
+    /* the server only consumes the tls-auth packet id with packet-id state,
+     * which tls_auth_standalone_init() sets up for the real one */
+    packet_id_init(&tas_server.tls_wrap.opt.packet_id, 5, 5, "UNITTEST", 0);
+
+    now = 0x22446688;
+    control_v2_standalone_roundtrip(&tas_client, &tas_server);
+
+    packet_id_free(&tas_client.tls_wrap.opt.packet_id);
+    packet_id_free(&tas_server.tls_wrap.opt.packet_id);
+    free_tas(&tas_client);
+    free_tas(&tas_server);
+}
+
+static void
+test_control_v2_standalone_tls_crypt(void **ut_state)
+{
+    struct frame frame = { .buf = { .headroom = 200, .payload_size = 1400 }, 0 };
+    struct tls_auth_standalone tas_server = init_tas_crypt(true);
+    struct tls_auth_standalone tas_client = init_tas_crypt(false);
+    tas_server.frame = frame;
+    tas_client.frame = frame;
+    packet_id_init(&tas_client.tls_wrap.opt.packet_id, 5, 5, "UNITTEST", 0);
+
+    now = 0x22446688;
+    control_v2_standalone_roundtrip(&tas_client, &tas_server);
+
+    packet_id_free(&tas_client.tls_wrap.opt.packet_id);
+    free_tas(&tas_client);
+    free_tas(&tas_server);
+}
+
 static void
 test_extract_control_message(void **ut_state)
 {
@@ -836,6 +950,9 @@ main(void)
         cmocka_unit_test(test_generate_reset_packet_resend_wkc),
         cmocka_unit_test(test_generate_reset_packet_tls_auth),
         cmocka_unit_test(test_wkc_not_appended_without_key),
+        cmocka_unit_test(test_control_v2_standalone_plain),
+        cmocka_unit_test(test_control_v2_standalone_tls_auth),
+        cmocka_unit_test(test_control_v2_standalone_tls_crypt),
         cmocka_unit_test(test_extract_control_message),
         cmocka_unit_test(test_tlv_write_u16_wire_format),
         cmocka_unit_test(test_tlv_header_roundtrip),

@@ -133,6 +133,9 @@ enum first_packet_verdict
     VERDICT_VALID_ACK_V1,
     /** The packet is a valid control packet with appended wrapped client key */
     VERDICT_VALID_WKC_V1,
+    /** This packet is a valid P_CONTROL_V2 message; what it carries is for
+     * the caller to work out from its TLVs. */
+    VERDICT_VALID_CONTROL_V2,
     /** the packet failed on of the various checks */
     VERDICT_INVALID
 };
@@ -253,6 +256,26 @@ struct buffer tls_reset_standalone(struct tls_wrap_ctx *ctx, const struct tls_au
                                    const struct session_id *own_sid,
                                    const struct session_id *remote_sid,
                                    uint8_t header, bool request_resend_wkc);
+
+
+/**
+ * Wrap an already-built TLV payload into a standalone P_CONTROL_V2 packet, to
+ * be sent without a session: it prepends the opcode and own_sid and applies
+ * the same tls-auth/tls-crypt wrapping as any other control channel packet,
+ * but writes none of the reliability layer's fields, which P_CONTROL_V2 does
+ * not have. It is to a P_CONTROL_V2 message what tls_reset_standalone() is to
+ * a reset; the probe reply is its first caller.
+ *
+ * @param ctx       tls wrapping context, from the pre-decrypt state
+ * @param tas       standalone auth context, providing the work buffer
+ * @param own_sid   the session id to send as ours
+ * @param payload   the TLVs to wrap
+ * @return          the wrapped packet, ready to send
+ */
+struct buffer tls_wrap_control_v2_standalone(struct tls_wrap_ctx *ctx,
+                                             const struct tls_auth_standalone *tas,
+                                             const struct session_id *own_sid,
+                                             const struct buffer *payload);
 
 
 /**
