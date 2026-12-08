@@ -69,4 +69,14 @@ void test_probe_request_check_stale(void **state);
 
 void test_probe_request_check_no_request(void **state);
 
+void test_probe_reply_find(void **state);
+
+void test_probe_reply_find_skips_unknown(void **state);
+
+void test_probe_reply_find_rejects_unknown_mandatory(void **state);
+
+void test_probe_reply_find_missing(void **state);
+
+void test_probe_reply_find_request_tlv(void **state);
+
 #endif

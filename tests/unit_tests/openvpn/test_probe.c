@@ -599,3 +599,112 @@ test_probe_request_check_no_request(void **state)
 
     gc_free(&gc);
 }
+
+/* A payload of just a probe reply is found by the client scan, with all
+ * fields surviving. */
+void
+test_probe_reply_find(void **state)
+{
+    struct gc_arena gc = gc_new();
+    struct buffer buf = alloc_buf_gc(128, &gc);
+
+    const struct probe_reply in = {
+        .request_id = 0xdeadbeefcafef00dULL,
+        .priority = 5,
+        .weight = 50,
+        .max_latency_diff = 25,
+        .connect_lifetime = 120,
+        .flags = PROBE_REPLY_FLAG_RESEND_WKC,
+    };
+    assert_true(probe_reply_write(&buf, &in));
+
+    struct probe_reply out = { 0 };
+    assert_true(probe_reply_find(&buf, &out));
+    assert_true(out.request_id == in.request_id);
+    assert_int_equal(out.priority, in.priority);
+    assert_int_equal(out.weight, in.weight);
+    assert_int_equal(out.max_latency_diff, in.max_latency_diff);
+    assert_int_equal(out.connect_lifetime, in.connect_lifetime);
+    assert_int_equal(out.flags, in.flags);
+
+    gc_free(&gc);
+}
+
+/* A TLV of another type that is marked optional is skipped, so the reply is
+ * still found behind one. */
+void
+test_probe_reply_find_skips_unknown(void **state)
+{
+    struct gc_arena gc = gc_new();
+    struct buffer buf = alloc_buf_gc(128, &gc);
+
+    assert_true(ctrl_msg_tlv_write_header(&buf, 0x7ff, true, 4));
+    assert_true(buf_write_u32(&buf, 0xabad1dea));
+    const struct probe_reply in = { .priority = 7 };
+    assert_true(probe_reply_write(&buf, &in));
+
+    struct probe_reply out = { 0 };
+    assert_true(probe_reply_find(&buf, &out));
+    assert_int_equal(out.priority, 7);
+
+    gc_free(&gc);
+}
+
+/* As on the request side, a TLV we do not know that is not marked optional
+ * rejects the message whether it comes before or after the reply. */
+void
+test_probe_reply_find_rejects_unknown_mandatory(void **state)
+{
+    struct gc_arena gc = gc_new();
+    const struct probe_reply in = { .priority = 7 };
+
+    struct buffer before = alloc_buf_gc(128, &gc);
+    assert_true(ctrl_msg_tlv_write_header(&before, 0x7ff, false, 4));
+    assert_true(buf_write_u32(&before, 0xabad1dea));
+    assert_true(probe_reply_write(&before, &in));
+
+    struct buffer after = alloc_buf_gc(128, &gc);
+    assert_true(probe_reply_write(&after, &in));
+    assert_true(ctrl_msg_tlv_write_header(&after, 0x7ff, false, 4));
+    assert_true(buf_write_u32(&after, 0xabad1dea));
+
+    struct probe_reply out = { 0 };
+    assert_false(probe_reply_find(&before, &out));
+    assert_false(probe_reply_find(&after, &out));
+
+    gc_free(&gc);
+}
+
+/* A payload that holds no probe reply at all. */
+void
+test_probe_reply_find_missing(void **state)
+{
+    struct gc_arena gc = gc_new();
+    struct buffer buf = alloc_buf_gc(128, &gc);
+
+    assert_true(ctrl_msg_tlv_write_header(&buf, 0x7ff, true, 4));
+    assert_true(buf_write_u32(&buf, 0));
+
+    struct probe_reply out = { 0 };
+    assert_false(probe_reply_find(&buf, &out));
+
+    gc_free(&gc);
+}
+
+/* A probe request is not a probe reply: a client handed one must not take it
+ * for an answer. The request TLV is mandatory, so it rejects the message
+ * rather than being skipped. */
+void
+test_probe_reply_find_request_tlv(void **state)
+{
+    struct gc_arena gc = gc_new();
+    struct buffer buf = alloc_buf_gc(128, &gc);
+
+    const struct probe_request in = { .request_id = 42 };
+    assert_true(probe_request_write(&buf, &in));
+
+    struct probe_reply out = { 0 };
+    assert_false(probe_reply_find(&buf, &out));
+
+    gc_free(&gc);
+}

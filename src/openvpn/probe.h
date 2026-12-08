@@ -153,6 +153,20 @@ bool probe_reply_read(struct buffer *buf, struct probe_reply *r);
 bool probe_request_find(struct buffer *payload, struct probe_request *req);
 
 /**
+ * Find the probe reply TLV in the payload of a received P_CONTROL_V2 message
+ * and parse it; the client-side counterpart of probe_request_find(), with the
+ * same handling of the other TLV types.
+ *
+ * The request_id of the reply names the probe it answers, which is how the
+ * client tells apart the replies to the probes it has outstanding.
+ *
+ * @param payload  the message payload, positioned at the first TLV
+ * @param reply    filled with the probe reply on success
+ * @return true if the payload holds exactly one well-formed probe reply
+ */
+bool probe_reply_find(struct buffer *payload, struct probe_reply *reply);
+
+/**
  * Is the timestamp of a probe request close enough to our own clock?
  *
  * This is how a server bounds the age of the requests it answers, and with it

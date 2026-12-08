@@ -982,7 +982,12 @@ main(void)
         cmocka_unit_test(test_probe_timestamp_in_window),
         cmocka_unit_test(test_probe_request_check_valid),
         cmocka_unit_test(test_probe_request_check_stale),
-        cmocka_unit_test(test_probe_request_check_no_request)
+        cmocka_unit_test(test_probe_request_check_no_request),
+        cmocka_unit_test(test_probe_reply_find),
+        cmocka_unit_test(test_probe_reply_find_skips_unknown),
+        cmocka_unit_test(test_probe_reply_find_rejects_unknown_mandatory),
+        cmocka_unit_test(test_probe_reply_find_missing),
+        cmocka_unit_test(test_probe_reply_find_request_tlv)
     };
 
     return cmocka_run_group_tests_name("pkt tests", tests, NULL, NULL);

@@ -102,6 +102,14 @@ probe_request_find(struct buffer *payload, struct probe_request *req)
 }
 
 bool
+probe_reply_find(struct buffer *payload, struct probe_reply *reply)
+{
+    struct buffer value;
+    return ctrl_msg_find_tlv(payload, TLV_TYPE_PROBE_REPLY, &value)
+           && probe_reply_read(&value, reply);
+}
+
+bool
 probe_timestamp_in_window(uint64_t probe_ts, uint64_t now, uint64_t window_secs)
 {
     /* both clocks are unsigned and either may be ahead, so subtract the
