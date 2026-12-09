@@ -1293,12 +1293,17 @@ fi
 # fortified libc functions still compiles and links with -Werror, as in
 # ACL_CHECK_ADD_COMPILE_FLAGS, and without any output on stderr: with
 # ac_c_werror_flag set (as AC_LANG_WERROR does, but only for this test),
-# AC_LINK_IFELSE fails on such output. That catches linker warnings, which
-# -Werror does not turn into errors (GNU ld and lld only warn about an
-# unknown -z option). If the user's flags alone make the program warn,
-# nothing is added. The accepted flags go in front of CFLAGS and LDFLAGS,
-# so a choice made there by the user (e.g. -fno-stack-protector or
-# -Wl,-z,lazy) takes precedence.
+# AC_COMPILE_IFELSE and AC_LINK_IFELSE fail on such output. That catches
+# linker warnings, which -Werror does not turn into errors (GNU ld and lld
+# only warn about an unknown -z option). The program is compiled with -c
+# first, like the sources: when older clang versions (e.g. clang 18, or
+# Apple clang 17 on macOS 15) compile and link in one step and the last
+# input is a library, like -lresolv from LIBS, they do not report an
+# option the target does not use, such as -fstack-clash-protection on
+# macOS. If the user's flags alone make the program warn, nothing is
+# added. The accepted flags go in front of CFLAGS and LDFLAGS, so a choice
+# made there by the user (e.g. -fno-stack-protector or -Wl,-z,lazy) takes
+# precedence.
 AC_DEFUN([ACL_CHECK_ADD_HARDENING_FLAG], [
     AC_MSG_CHECKING([whether to add $2])
     old_hardening_flags="$hardening_$1"
@@ -1309,7 +1314,8 @@ AC_DEFUN([ACL_CHECK_ADD_HARDENING_FLAG], [
     CFLAGS="-Werror $hardening_cflags $CFLAGS"
     LDFLAGS="$hardening_ldflags $LDFLAGS"
     ac_c_werror_flag="yes"
-    AC_LINK_IFELSE([AC_LANG_SOURCE([[$3
+    hardening_ok="no"
+    AC_LANG_CONFTEST([AC_LANG_SOURCE([[$3
 #include <stdio.h>
 #include <string.h>
 int main(int argc, char **argv)
@@ -1318,7 +1324,10 @@ int main(int argc, char **argv)
     snprintf(buf, sizeof(buf), "%s", argv[0]);
     memcpy(buf, argv[0], (size_t)argc);
     return buf[0];
-}]])], [hardening_ok="yes"], [hardening_ok="no"; hardening_$1="$old_hardening_flags"])
+}]])])
+    AC_COMPILE_IFELSE([], [AC_LINK_IFELSE([], [hardening_ok="yes"])])
+    rm -f conftest.$ac_ext
+    test "${hardening_ok}" = "yes" || hardening_$1="$old_hardening_flags"
     AC_MSG_RESULT([$hardening_ok])
     CFLAGS="$old_cflags"
     LDFLAGS="$old_ldflags"
