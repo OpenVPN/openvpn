@@ -94,11 +94,55 @@ probe_reply_read(struct buffer *buf, struct probe_reply *r)
     return true;
 }
 
+/* Walk the TLVs of a received message and return the value of the one of
+ * wanted_type. Both probe TLVs may appear only once in a CONTROL_V2 message --
+ * the specification says so for the request to rule out amplification, and for
+ * the reply because it answers a single request -- so a second one rejects the
+ * message, as does any TLV we do not understand that is not marked optional,
+ * wherever it sits. Hence the whole sequence is walked even once the wanted
+ * TLV has been found.
+ *
+ * These are rules of the probe messages, not of the TLV framing: the
+ * specification allows repeats of a type unless that type forbids them, so a
+ * message whose TLVs do not is parsed with ctrl_msg_tlv_next() directly.
+ */
+static bool
+probe_tlv_find(struct buffer *payload, uint16_t wanted_type, struct buffer *value)
+{
+    bool found = false;
+    while (BLEN(payload) > 0)
+    {
+        struct ctrl_msg_tlv_header hdr;
+        struct buffer v;
+        if (!ctrl_msg_tlv_next(payload, &hdr, &v))
+        {
+            return false;
+        }
+        if (hdr.type == wanted_type)
+        {
+            if (found)
+            {
+                return false;
+            }
+            *value = v;
+            found = true;
+        }
+        else if (!hdr.optional)
+        {
+            /* The optional flag is only consulted here, for a type we did not
+             * ask for: it says whether a TLV may be ignored when its type is
+             * not understood, so it carries nothing for wanted_type. */
+            return false;
+        }
+    }
+    return found;
+}
+
 bool
 probe_request_find(struct buffer *payload, struct probe_request *req)
 {
     struct buffer value;
-    return ctrl_msg_find_tlv(payload, TLV_TYPE_PROBE_REQUEST, &value)
+    return probe_tlv_find(payload, TLV_TYPE_PROBE_REQUEST, &value)
            && probe_request_read(&value, req);
 }
 
@@ -106,7 +150,7 @@ bool
 probe_reply_find(struct buffer *payload, struct probe_reply *reply)
 {
     struct buffer value;
-    return ctrl_msg_find_tlv(payload, TLV_TYPE_PROBE_REPLY, &value)
+    return probe_tlv_find(payload, TLV_TYPE_PROBE_REPLY, &value)
            && probe_reply_read(&value, reply);
 }
 

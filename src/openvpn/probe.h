@@ -107,7 +107,7 @@ bool probe_request_write(struct buffer *buf, const struct probe_request *r);
 /**
  * Read a probe request TLV value from buf.
  *
- * buf must cover exactly the TLV's value, as ctrl_msg_find_tlv() returns it.
+ * buf must cover exactly the TLV's value, as ctrl_msg_tlv_next() returns it.
  * Bytes beyond the fields understood here are ignored, so a longer value from
  * a future version still parses. Flag bits that are not known are kept in
  * flags rather than rejected, for the same reason.
@@ -143,8 +143,8 @@ bool probe_reply_read(struct buffer *buf, struct probe_reply *r);
  * message and parse it.
  *
  * A TLV of another type is skipped if it is marked optional and rejects the
- * whole message if it is not, as ctrl_msg_find_tlv() defines. payload is
- * consumed as it is read.
+ * whole message if it is not, and a second probe request rejects it too.
+ * payload is consumed as it is read.
  *
  * @param payload  the message payload, positioned at the first TLV
  * @param req      filled with the probe request on success

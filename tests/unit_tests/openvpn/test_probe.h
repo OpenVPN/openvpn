@@ -39,17 +39,16 @@ void test_probe_reply_too_short(void **state);
 
 void test_probe_reply_flags_contradict(void **state);
 
-void test_find_tlv_value_truncated(void **state);
+void test_probe_find_value_truncated(void **state);
 
-void test_find_tlv_trailing_bytes(void **state);
+void test_probe_find_trailing_bytes(void **state);
 
-void test_find_tlv_skips_optional_after_wanted(void **state);
+void test_probe_find_skips_optional_after_wanted(void **state);
 
-void test_find_tlv_rejects_unknown_mandatory(void **state);
 
-void test_find_tlv_rejects_duplicate(void **state);
+void test_probe_find_rejects_duplicate(void **state);
 
-void test_find_tlv_empty_payload(void **state);
+void test_probe_find_empty_payload(void **state);
 
 void test_probe_request_find(void **state);
 

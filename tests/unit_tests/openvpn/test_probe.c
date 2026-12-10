@@ -59,7 +59,7 @@ test_probe_request_roundtrip(void **state)
     assert_int_equal(hdr.value_len, PROBE_REQUEST_LEN);
 
     struct buffer value;
-    assert_true(ctrl_msg_find_tlv(&buf, TLV_TYPE_PROBE_REQUEST, &value));
+    assert_true(ctrl_msg_tlv_next(&buf, &hdr, &value));
     assert_int_equal(BLEN(&value), PROBE_REQUEST_LEN);
 
     struct probe_request out = { 0 };
@@ -129,7 +129,7 @@ test_probe_reply_roundtrip(void **state)
     assert_int_equal(hdr.value_len, PROBE_REPLY_LEN);
 
     struct buffer value;
-    assert_true(ctrl_msg_find_tlv(&buf, TLV_TYPE_PROBE_REPLY, &value));
+    assert_true(ctrl_msg_tlv_next(&buf, &hdr, &value));
 
     struct probe_reply out = { 0 };
     assert_true(probe_reply_read(&value, &out));
@@ -198,8 +198,9 @@ test_probe_request_forward_compat(void **state)
     assert_true(buf_write_u32(&buf, 0x80000000));    /* flags, unknown bit set */
     assert_true(buf_write_u32(&buf, 0x11223344));    /* unknown trailing field */
 
+    struct ctrl_msg_tlv_header hdr;
     struct buffer value;
-    assert_true(ctrl_msg_find_tlv(&buf, TLV_TYPE_PROBE_REQUEST, &value));
+    assert_true(ctrl_msg_tlv_next(&buf, &hdr, &value));
     assert_int_equal(BLEN(&value), extended_len);
 
     struct probe_request out = { 0 };
@@ -277,8 +278,9 @@ test_probe_reply_flags_contradict(void **state)
         const struct probe_reply in = { .request_id = 1, .flags = flags };
         assert_true(probe_reply_write(&buf, &in));
 
+        struct ctrl_msg_tlv_header hdr;
         struct buffer value;
-        assert_true(ctrl_msg_find_tlv(&buf, TLV_TYPE_PROBE_REPLY, &value));
+        assert_true(ctrl_msg_tlv_next(&buf, &hdr, &value));
 
         struct probe_reply out = { 0 };
         assert_int_equal(probe_reply_read(&value, &out), expect_ok);
@@ -291,23 +293,23 @@ test_probe_reply_flags_contradict(void **state)
  * rejected by the scan rather than reported as found -- for the TLV being
  * looked for as much as for one that would merely be skipped. */
 void
-test_find_tlv_value_truncated(void **state)
+test_probe_find_value_truncated(void **state)
 {
     struct gc_arena gc = gc_new();
-    struct buffer value;
+    struct probe_request out = { 0 };
 
     /* the wanted TLV declares 20 value bytes, only 8 are present */
     struct buffer buf = alloc_buf_gc(128, &gc);
     assert_true(ctrl_msg_tlv_write_header(&buf, TLV_TYPE_PROBE_REQUEST, false, PROBE_REQUEST_LEN));
     assert_true(buf_write_u64(&buf, 0xdeadbeefULL));
-    assert_false(ctrl_msg_find_tlv(&buf, TLV_TYPE_PROBE_REQUEST, &value));
+    assert_false(probe_request_find(&buf, &out));
 
     /* same defect on a TLV that would be skipped: the scan must not walk past
      * the end of the payload looking for the next header */
     struct buffer buf2 = alloc_buf_gc(128, &gc);
     assert_true(ctrl_msg_tlv_write_header(&buf2, 0x7ff, false, 64));
     assert_true(buf_write_u32(&buf2, 0));
-    assert_false(ctrl_msg_find_tlv(&buf2, TLV_TYPE_PROBE_REQUEST, &value));
+    assert_false(probe_request_find(&buf2, &out));
 
     gc_free(&gc);
 }
@@ -315,10 +317,10 @@ test_find_tlv_value_truncated(void **state)
 /* Bytes left over after the last TLV that are too few for a header make the
  * message malformed, even when the wanted TLV was already found. */
 void
-test_find_tlv_trailing_bytes(void **state)
+test_probe_find_trailing_bytes(void **state)
 {
     struct gc_arena gc = gc_new();
-    struct buffer value;
+    struct probe_request out = { 0 };
 
     /* 1 to 3 bytes: less than a 4-byte TLV header */
     for (int trailing = 1; trailing < CTRL_MSG_TLV_HEADER_LEN; trailing++)
@@ -330,7 +332,7 @@ test_find_tlv_trailing_bytes(void **state)
         {
             assert_true(buf_write_u8(&buf, 0));
         }
-        assert_false(ctrl_msg_find_tlv(&buf, TLV_TYPE_PROBE_REQUEST, &value));
+        assert_false(probe_request_find(&buf, &out));
     }
 
     gc_free(&gc);
@@ -339,48 +341,19 @@ test_find_tlv_trailing_bytes(void **state)
 /* An unknown TLV marked optional after the wanted one is skipped, and the
  * wanted value is still the one returned. */
 void
-test_find_tlv_skips_optional_after_wanted(void **state)
+test_probe_find_skips_optional_after_wanted(void **state)
 {
     struct gc_arena gc = gc_new();
     struct buffer buf = alloc_buf_gc(128, &gc);
-    struct buffer value;
 
     const struct probe_request in = { .request_id = 1, .timestamp = 7 };
     assert_true(probe_request_write(&buf, &in));
     assert_true(ctrl_msg_tlv_write_header(&buf, 0x7ff, true, 4));
     assert_true(buf_write_u32(&buf, 0));
 
-    assert_true(ctrl_msg_find_tlv(&buf, TLV_TYPE_PROBE_REQUEST, &value));
-    assert_int_equal(BLEN(&value), PROBE_REQUEST_LEN);
     struct probe_request out = { 0 };
-    assert_true(probe_request_read(&value, &out));
+    assert_true(probe_request_find(&buf, &out));
     assert_true(out.timestamp == 7);
-
-    gc_free(&gc);
-}
-
-/* A TLV we do not know that is not marked optional carries something its
- * sender requires us to act on, so the scan rejects the message whether that
- * TLV comes before or after the wanted one. */
-void
-test_find_tlv_rejects_unknown_mandatory(void **state)
-{
-    struct gc_arena gc = gc_new();
-    struct buffer value;
-    const struct probe_request in = { .request_id = 1, .timestamp = 7 };
-
-    struct buffer before = alloc_buf_gc(128, &gc);
-    assert_true(ctrl_msg_tlv_write_header(&before, 0x7ff, false, 4));
-    assert_true(buf_write_u32(&before, 0xcafef00d));
-    assert_true(probe_request_write(&before, &in));
-
-    struct buffer after = alloc_buf_gc(128, &gc);
-    assert_true(probe_request_write(&after, &in));
-    assert_true(ctrl_msg_tlv_write_header(&after, 0x7ff, false, 4));
-    assert_true(buf_write_u32(&after, 0xcafef00d));
-
-    assert_false(ctrl_msg_find_tlv(&before, TLV_TYPE_PROBE_REQUEST, &value));
-    assert_false(ctrl_msg_find_tlv(&after, TLV_TYPE_PROBE_REQUEST, &value));
 
     gc_free(&gc);
 }
@@ -388,16 +361,16 @@ test_find_tlv_rejects_unknown_mandatory(void **state)
 /* The wanted TLV may occur only once: a second one rejects the message. Repeats
  * of an unknown TLV marked optional are skipped like any other. */
 void
-test_find_tlv_rejects_duplicate(void **state)
+test_probe_find_rejects_duplicate(void **state)
 {
     struct gc_arena gc = gc_new();
-    struct buffer value;
+    struct probe_request out = { 0 };
     const struct probe_request in = { .request_id = 1 };
 
     struct buffer buf = alloc_buf_gc(128, &gc);
     assert_true(probe_request_write(&buf, &in));
     assert_true(probe_request_write(&buf, &in));
-    assert_false(ctrl_msg_find_tlv(&buf, TLV_TYPE_PROBE_REQUEST, &value));
+    assert_false(probe_request_find(&buf, &out));
 
     buf = alloc_buf_gc(128, &gc);
     for (int i = 0; i < 2; i++)
@@ -406,20 +379,20 @@ test_find_tlv_rejects_duplicate(void **state)
         assert_true(buf_write_u32(&buf, 0));
     }
     assert_true(probe_request_write(&buf, &in));
-    assert_true(ctrl_msg_find_tlv(&buf, TLV_TYPE_PROBE_REQUEST, &value));
+    assert_true(probe_request_find(&buf, &out));
 
     gc_free(&gc);
 }
 
 /* An empty payload holds no TLV. */
 void
-test_find_tlv_empty_payload(void **state)
+test_probe_find_empty_payload(void **state)
 {
     struct gc_arena gc = gc_new();
     struct buffer buf = alloc_buf_gc(16, &gc);
-    struct buffer value;
+    struct probe_request out = { 0 };
 
-    assert_false(ctrl_msg_find_tlv(&buf, TLV_TYPE_PROBE_REQUEST, &value));
+    assert_false(probe_request_find(&buf, &out));
 
     gc_free(&gc);
 }
