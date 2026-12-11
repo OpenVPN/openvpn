@@ -5726,7 +5726,7 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
     else if (streq(p[0], "push") && p[1] && !p[2])
     {
         VERIFY_PERMISSION(OPT_P_PUSH);
-        push_options(options, &p[1], msglevel, &options->gc);
+        push_option(options, string_alloc(p[1], &options->gc), msglevel);
     }
     else if (streq(p[0], "push-reset") && !p[1])
     {

@@ -978,14 +978,6 @@ clone_push_list(struct options *o)
     }
 }
 
-void
-push_options(struct options *o, char **p, msglvl_t msglevel, struct gc_arena *gc)
-{
-    const char **argv = make_extended_arg_array(p, false, gc);
-    const char *opt = print_argv(argv, gc, 0);
-    push_option(o, opt, msglevel);
-}
-
 static bool
 push_option_fmt(struct gc_arena *gc, struct push_list *push_list,
                 msglvl_t msglevel, const char *format, ...)
