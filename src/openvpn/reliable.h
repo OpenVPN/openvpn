@@ -262,7 +262,7 @@ bool reliable_ack_write(struct reliable_ack *ack, struct reliable_ack *ack_mru, 
  *     structure can store simultaneously.
  * @param hold description
  */
-void reliable_init(struct reliable *rel, int buf_size, int offset, int array_size, bool hold);
+void reliable_init(struct reliable *rel, size_t buf_size, int offset, int array_size, bool hold);
 
 /**
  * Free allocated memory associated with a reliable structure and the pointer

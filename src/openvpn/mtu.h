@@ -185,7 +185,7 @@ struct options;
  * data. Also crypto needs an extra block for encryption. Therefore tailroom is
  * larger than the headroom.
  */
-#define BUF_SIZE(f) ((f)->buf.headroom + (f)->buf.payload_size + (f)->buf.tailroom)
+#define BUF_SIZE(f) ((size_t)((f)->buf.headroom + (f)->buf.payload_size + (f)->buf.tailroom))
 
 /*
  * Function prototypes.

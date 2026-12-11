@@ -317,7 +317,7 @@ done:
 #endif
 
 void
-reliable_init(struct reliable *rel, int buf_size, int offset, int array_size, bool hold)
+reliable_init(struct reliable *rel, size_t buf_size, int offset, int array_size, bool hold)
 {
     CLEAR(*rel);
     ASSERT(array_size > 0 && array_size <= RELIABLE_CAPACITY);
