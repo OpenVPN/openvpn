@@ -33,6 +33,7 @@
 #include "crypto.h"
 #include "error.h"
 #include "misc.h"
+#include "otime.h"
 #include "win32.h"
 
 #include "memdbg.h"
@@ -75,11 +76,6 @@ platform_chroot(const char *path)
 }
 
 /* Get/Set UID of process */
-
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wsign-conversion"
-#endif
 
 bool
 platform_user_get(const char *username, struct platform_state_user *state)
@@ -481,8 +477,8 @@ platform_sleep_milliseconds(unsigned int n)
     Sleep(n);
 #else
     struct timeval tv;
-    tv.tv_sec = n / 1000;
-    tv.tv_usec = (n % 1000) * 1000;
+    tv.tv_sec = (tv_sec_t)(n / 1000);
+    tv.tv_usec = (tv_usec_t)((n % 1000) * 1000);
     select(0, NULL, NULL, NULL, &tv);
 #endif
 }
@@ -515,7 +511,7 @@ platform_fopen(const char *path, const char *mode)
 }
 
 int
-platform_open(const char *path, int flags, int mode)
+platform_open(const char *path, int flags, platform_mode_t mode)
 {
 #ifdef _WIN32
     struct gc_arena gc = gc_new();
@@ -622,11 +618,13 @@ const char *
 platform_gen_path(const char *directory, const char *filename, struct gc_arena *gc)
 {
 #ifdef _WIN32
-    const int CC_PATH_RESERVED = CC_LESS_THAN | CC_GREATER_THAN | CC_COLON | CC_DOUBLE_QUOTE
-                                 | CC_SLASH | CC_BACKSLASH | CC_PIPE | CC_QUESTION_MARK
-                                 | CC_ASTERISK;
+    const unsigned int CC_PATH_RESERVED = CC_LESS_THAN | CC_GREATER_THAN
+                                          | CC_COLON | CC_DOUBLE_QUOTE
+                                          | CC_SLASH | CC_BACKSLASH
+                                          | CC_PIPE | CC_QUESTION_MARK
+                                          | CC_ASTERISK;
 #else
-    const int CC_PATH_RESERVED = CC_SLASH;
+    const unsigned int CC_PATH_RESERVED = CC_SLASH;
 #endif
 
     if (!gc)
@@ -662,10 +660,6 @@ platform_gen_path(const char *directory, const char *filename, struct gc_arena *
         return NULL;
     }
 }
-
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 bool
 platform_absolute_pathname(const char *pathname)

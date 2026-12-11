@@ -112,7 +112,12 @@ bool platform_unlink(const char *filename);
 
 FILE *platform_fopen(const char *path, const char *mode);
 
-int platform_open(const char *path, int flags, int mode);
+#ifdef _WIN32
+typedef int platform_mode_t;
+#else
+typedef mode_t platform_mode_t;
+#endif
+int platform_open(const char *path, int flags, platform_mode_t mode);
 
 #ifdef _WIN32
 typedef struct _stat platform_stat_t;
