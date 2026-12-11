@@ -835,47 +835,46 @@ static int
 po_wait(struct event_set *es, const struct timeval *tv, struct event_set_return *out, int outlen)
 {
     struct po_set *pos = (struct po_set *)es;
-    int stat;
 
-    stat = poll(pos->events, pos->n_events, tv_to_ms_timeout(tv));
-
+    ASSERT(pos->n_events >= 0);
+    int stat = poll(pos->events, (nfds_t)pos->n_events, tv_to_ms_timeout(tv));
     ASSERT(stat <= pos->n_events);
-
-    if (stat > 0)
+    if (stat <= 0)
     {
-        int i, j = 0;
-        const struct pollfd *pfdp = pos->events;
-        for (i = 0; i < pos->n_events && j < outlen; ++i)
-        {
-            if (pfdp->revents & (POLLIN | POLLPRI | POLLERR | POLLHUP | POLLOUT))
-            {
-                out->rwflags = 0;
-                if (pfdp->revents & (POLLIN | POLLPRI | POLLERR | POLLHUP))
-                {
-                    out->rwflags |= EVENT_READ;
-                }
-                if (pfdp->revents & POLLOUT)
-                {
-                    out->rwflags |= EVENT_WRITE;
-                }
-                out->arg = pos->args[i];
-                dmsg(D_EVENT_WAIT,
-                     "PO_WAIT[%d,%d] fd=%d rev=0x%08x rwflags=0x%04x arg=" ptr_format " %s", i, j,
-                     pfdp->fd, pfdp->revents, out->rwflags, (ptr_type)out->arg,
-                     pos->fast ? "" : "[scalable]");
-                ++out;
-                ++j;
-            }
-            else if (pfdp->revents)
-            {
-                msg(D_EVENT_ERRORS, "Error: poll: unknown revents=0x%04x for fd=%d",
-                    (unsigned int)pfdp->revents, pfdp->fd);
-            }
-            ++pfdp;
-        }
-        return j;
+        return stat;
     }
-    return stat;
+
+    int j = 0;
+    const struct pollfd *pfdp = pos->events;
+    for (int i = 0; i < pos->n_events && j < outlen; ++i)
+    {
+        if (pfdp->revents & (POLLIN | POLLPRI | POLLERR | POLLHUP | POLLOUT))
+        {
+            out->rwflags = 0;
+            if (pfdp->revents & (POLLIN | POLLPRI | POLLERR | POLLHUP))
+            {
+                out->rwflags |= EVENT_READ;
+            }
+            if (pfdp->revents & POLLOUT)
+            {
+                out->rwflags |= EVENT_WRITE;
+            }
+            out->arg = pos->args[i];
+            dmsg(D_EVENT_WAIT,
+                 "PO_WAIT[%d,%d] fd=%d rev=0x%08x rwflags=0x%04x arg=" ptr_format " %s", i, j,
+                 pfdp->fd, (unsigned int)pfdp->revents, out->rwflags, (ptr_type)out->arg,
+                 pos->fast ? "" : "[scalable]");
+            ++out;
+            ++j;
+        }
+        else if (pfdp->revents)
+        {
+            msg(D_EVENT_ERRORS, "Error: poll: unknown revents=0x%04x for fd=%d",
+                (unsigned int)pfdp->revents, pfdp->fd);
+        }
+        ++pfdp;
+    }
+    return j;
 }
 
 static struct event_set *
