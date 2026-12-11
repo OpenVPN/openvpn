@@ -28,6 +28,7 @@
 
 #include "probe.h"
 #include "control_msg.h"
+#include "integer.h"
 
 bool
 probe_request_write(struct buffer *buf, const struct probe_request *r)
@@ -127,4 +128,147 @@ probe_request_check(struct buffer *payload, uint64_t now, uint64_t window_secs,
         return PROBE_INVALID;
     }
     return probe_timestamp_in_window(req->timestamp, now, window_secs) ? PROBE_OK : PROBE_STALE;
+}
+
+/* Base ordering: responders before non-responders, then by priority (lower
+ * first), then by RTT (lower first), then by original index for determinism.
+ * This groups responders into priority runs pre-sorted by RTT, which the
+ * candidate-band step below relies on (run[0] is the fastest in its group). */
+static int
+probe_result_compare(const void *a, const void *b)
+{
+    const struct probe_result *ra = a;
+    const struct probe_result *rb = b;
+
+    if (ra->responded && rb->responded)
+    {
+        /* both answered: lowest priority first, then lowest RTT */
+        if (ra->reply.priority != rb->reply.priority)
+        {
+            return ra->reply.priority < rb->reply.priority ? -1 : 1;
+        }
+        if (ra->rtt_ms != rb->rtt_ms)
+        {
+            return ra->rtt_ms < rb->rtt_ms ? -1 : 1;
+        }
+    }
+    else if (ra->responded)
+    {
+        return -1; /* only a answered: it ranks first */
+    }
+    else if (rb->responded)
+    {
+        return 1; /* only b answered */
+    }
+
+    /* neither answered, or all keys equal: keep the configured order */
+    return ra->index - rb->index;
+}
+
+/* The candidate-band margin (ms) of an RTT-sorted priority run[0..m): the
+ * client's own setting when it has one, else the max_latency_diff of the
+ * fastest target. When several tie for the fastest, the smallest of their
+ * values applies, so the band does not depend on the configured order. */
+static unsigned int
+probe_effective_margin(const struct probe_result *run, int m, int client_margin)
+{
+    if (client_margin >= 0)
+    {
+        return (unsigned int)client_margin;
+    }
+    unsigned int margin = run[0].reply.max_latency_diff;
+    for (int k = 1; k < m && run[k].rtt_ms == run[0].rtt_ms; k++)
+    {
+        margin = min_uint(margin, run[k].reply.max_latency_diff);
+    }
+    return margin;
+}
+
+/* Reorder cand[0..nc) into weighted-random order by reply.weight, as in the
+ * "probe request and probe reply" section of the OpenVPN wire protocol spec:
+ * each position is filled by a remaining entry chosen with probability
+ * proportional to its weight, and the weight-0 entries come last in their
+ * current (RTT-sorted) order. */
+static void
+probe_weighted_order(struct probe_result *cand, int nc, int64_t (*rng)(void))
+{
+    for (int pos = 0; pos < nc; pos++)
+    {
+        int64_t sum = 0;
+        for (int k = pos; k < nc; k++)
+        {
+            sum += cand[k].reply.weight;
+        }
+        int chosen = pos;
+        if (sum > 0)
+        {
+            int64_t r = rng() % sum;
+            int64_t acc = 0;
+            for (int k = pos; k < nc; k++)
+            {
+                acc += cand[k].reply.weight;
+                if (acc > r)
+                {
+                    chosen = k;
+                    break;
+                }
+            }
+        }
+        /* Move the chosen entry to pos, keeping the rest in RTT order (the
+         * selected entry is removed from the list, not swapped). */
+        struct probe_result sel = cand[chosen];
+        for (int k = chosen; k > pos; k--)
+        {
+            cand[k] = cand[k - 1];
+        }
+        cand[pos] = sel;
+    }
+}
+
+/* Reorder one priority run (run[0..m), already RTT-sorted) in place: the
+ * candidates compete on weight, the rest keep their RTT order behind them. */
+static void
+probe_order_priority_run(struct probe_result *run, int m, int client_margin, int64_t (*rng)(void))
+{
+    if (m <= 1)
+    {
+        return;
+    }
+
+    /* run is RTT-sorted, so the candidates are exactly its prefix; the band is
+     * inclusive, so the fastest is always one. */
+    const unsigned int margin = probe_effective_margin(run, m, client_margin);
+    int nc = 0;
+    while (nc < m && run[nc].rtt_ms - run[0].rtt_ms <= margin)
+    {
+        nc++;
+    }
+
+    probe_weighted_order(run, nc, rng);
+}
+
+void
+probe_rank_results(struct probe_result *results, int n, int client_margin, int64_t (*rng)(void))
+{
+    if (n <= 1)
+    {
+        return;
+    }
+
+    /* Base order: responders first, grouped by priority, RTT-sorted within. */
+    qsort(results, (size_t)n, sizeof(*results), probe_result_compare);
+
+    /* Reorder each priority run of responders by candidate-band + weight. */
+    int i = 0;
+    while (i < n && results[i].responded)
+    {
+        int j = i;
+        while (j < n && results[j].responded
+               && results[j].reply.priority == results[i].reply.priority)
+        {
+            j++;
+        }
+        probe_order_priority_run(results + i, j - i, client_margin, rng);
+        i = j;
+    }
 }

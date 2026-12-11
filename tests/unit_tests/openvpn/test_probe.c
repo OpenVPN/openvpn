@@ -708,3 +708,289 @@ test_probe_reply_find_request_tlv(void **state)
 
     gc_free(&gc);
 }
+
+/* Deterministic RNG stubs for the weighted-selection ordering. rank_rng_zero
+ * makes the weighted draw always pick the first remaining candidate, preserving
+ * order; rank_rng_fixed returns a value we set to land in a chosen weight slice. */
+static int64_t
+rank_rng_zero(void)
+{
+    return 0;
+}
+
+static int64_t rank_rng_value;
+static int64_t
+rank_rng_fixed(void)
+{
+    return rank_rng_value;
+}
+
+/* Picking a weighted entry must not disturb the RTT order of the entries it
+ * was picked ahead of: the selection is removed, not swapped. */
+void
+test_rank_weighted_keeps_rtt_order_of_rest(void **state)
+{
+    /* same priority, all in band; only the slowest advertises a weight, so it
+     * is drawn first and the two weight-0 entries must follow in RTT order. */
+    struct probe_result r[] = {
+        { .index = 0, .responded = true, .rtt_ms = 20, .reply = { .priority = 10, .weight = 0 } },
+        { .index = 1, .responded = true, .rtt_ms = 30, .reply = { .priority = 10, .weight = 0 } },
+        { .index = 2, .responded = true, .rtt_ms = 40, .reply = { .priority = 10, .weight = 10 } },
+    };
+
+    rank_rng_value = 0;
+    probe_rank_results(r, 3, 100, rank_rng_fixed);
+
+    assert_int_equal(r[0].index, 2); /* the only weighted entry wins the draw */
+    assert_int_equal(r[1].index, 0); /* 20 ms before 30 ms */
+    assert_int_equal(r[2].index, 1);
+}
+
+/* Responders rank ahead of non-responders regardless of index order. */
+void
+test_rank_responder_before_nonresponder(void **state)
+{
+    struct probe_result r[] = {
+        { .index = 0, .responded = false },
+        { .index = 1, .responded = true, .reply = { .priority = 100, .weight = 50 } },
+    };
+    probe_rank_results(r, 2, 10, rank_rng_zero);
+    assert_int_equal(r[0].index, 1);
+    assert_int_equal(r[1].index, 0);
+}
+
+/* Among responders, the lowest priority value wins (an absolute ordering). */
+void
+test_rank_by_priority(void **state)
+{
+    struct probe_result r[] = {
+        { .index = 0, .responded = true, .reply = { .priority = 20, .weight = 50 } },
+        { .index = 1, .responded = true, .reply = { .priority = 5, .weight = 50 } },
+        { .index = 2, .responded = true, .reply = { .priority = 10, .weight = 50 } },
+    };
+    probe_rank_results(r, 3, 10, rank_rng_zero);
+    assert_int_equal(r[0].index, 1); /* priority 5 */
+    assert_int_equal(r[1].index, 2); /* priority 10 */
+    assert_int_equal(r[2].index, 0); /* priority 20 */
+}
+
+/* Within a priority, only servers within the latency margin of the fastest are
+ * candidates; a slower (out-of-band) server ranks behind a faster one no matter
+ * how large its weight. */
+void
+test_rank_candidate_band(void **state)
+{
+    struct probe_result r[] = {
+        { .index = 0,
+          .responded = true,
+          .rtt_ms = 100,
+          .reply = { .priority = 10, .weight = 1000 } },
+        { .index = 1, .responded = true, .rtt_ms = 20, .reply = { .priority = 10, .weight = 1 } },
+    };
+    /* margin 10ms: 20ms is fastest; 100ms is 80ms slower -> out of band */
+    probe_rank_results(r, 2, 10, rank_rng_zero);
+    assert_int_equal(r[0].index, 1); /* fast, in-band, despite tiny weight */
+    assert_int_equal(r[1].index, 0); /* slow, out-of-band, despite huge weight */
+}
+
+/* The fastest remote's advertised max_latency_diff admits slower remotes into
+ * the weighted draw. */
+void
+test_rank_advertised_margin(void **state)
+{
+    struct probe_result r[] = {
+        { .index = 0,
+          .responded = true,
+          .rtt_ms = 20,
+          .reply = { .priority = 10, .weight = 1, .max_latency_diff = 200 } },
+        { .index = 1,
+          .responded = true,
+          .rtt_ms = 100,
+          .reply = { .priority = 10, .weight = 1000 } },
+    };
+    /* Client did not set a margin (-1), so the fastest server's advertised
+     * value applies: it says 200, so the 100ms server is a candidate 80ms
+     * behind it; with weight 1000 (slice [1,1001)) a draw of 500 selects it
+     * first. */
+    rank_rng_value = 500;
+    probe_rank_results(r, 2, -1, rank_rng_fixed);
+    assert_int_equal(r[0].index, 1);
+}
+
+/* A client margin, even 0, overrides whatever the servers advertise. */
+void
+test_rank_client_margin_overrides_advertised(void **state)
+{
+    struct probe_result r[] = {
+        { .index = 0,
+          .responded = true,
+          .rtt_ms = 20,
+          .reply = { .priority = 10, .weight = 1, .max_latency_diff = 200 } },
+        { .index = 1, .responded = true, .rtt_ms = 100, .reply = { .priority = 10, .weight = 1000 } },
+    };
+    /* With the fastest's advertised 200 ms the slow server would be a
+     * candidate (see test_rank_advertised_margin); the client's 0 leaves only
+     * the fastest. */
+    rank_rng_value = 500;
+    probe_rank_results(r, 2, 0, rank_rng_fixed);
+    assert_int_equal(r[0].index, 0);
+    assert_int_equal(r[1].index, 1);
+}
+
+/* A slower server's own margin does not admit it: with the fastest advertising
+ * 0, the 100ms server is no candidate however wide its margin or heavy its
+ * weight. */
+void
+test_rank_slower_servers_margin_has_no_effect(void **state)
+{
+    struct probe_result r[] = {
+        { .index = 0, .responded = true, .rtt_ms = 20, .reply = { .priority = 10, .weight = 1 } },
+        { .index = 1,
+          .responded = true,
+          .rtt_ms = 100,
+          .reply = { .priority = 10, .weight = 1000, .max_latency_diff = 200 } },
+    };
+    rank_rng_value = 500;
+    probe_rank_results(r, 2, -1, rank_rng_fixed);
+    assert_int_equal(r[0].index, 0);
+}
+
+/* Among candidates, weight drives proportional selection: a draw is mapped to
+ * the server whose cumulative weight slice it falls in. */
+void
+test_rank_weighted_selection(void **state)
+{
+    /* equal priority and RTT -> both in band; weights 30 and 70, sum 100:
+     * index 0 owns [0,30), index 1 owns [30,100). */
+    const struct probe_result base[] = {
+        { .index = 0, .responded = true, .rtt_ms = 20, .reply = { .priority = 10, .weight = 30 } },
+        { .index = 1, .responded = true, .rtt_ms = 20, .reply = { .priority = 10, .weight = 70 } },
+    };
+    struct probe_result r[2];
+
+    memcpy(r, base, sizeof(base));
+    rank_rng_value = 10; /* falls in index 0's slice */
+    probe_rank_results(r, 2, 50, rank_rng_fixed);
+    assert_int_equal(r[0].index, 0);
+
+    memcpy(r, base, sizeof(base));
+    rank_rng_value = 50; /* falls in index 1's slice */
+    probe_rank_results(r, 2, 50, rank_rng_fixed);
+    assert_int_equal(r[0].index, 1);
+}
+
+/* The fastest advertising 0 means "compare on latency alone": only remotes
+ * tying it are candidates, so weight cannot float a slower one ahead of it.
+ * When the fastest advertises a band, weight decides. */
+void
+test_rank_advertised_zero_margin(void **state)
+{
+    const struct probe_result base[] = {
+        { .index = 0, .responded = true, .rtt_ms = 20, .reply = { .priority = 10, .weight = 1 } },
+        { .index = 1, .responded = true, .rtt_ms = 40, .reply = { .priority = 10, .weight = 1000 } },
+    };
+    struct probe_result r[2];
+
+    memcpy(r, base, sizeof(base));
+    rank_rng_value = 500;
+    probe_rank_results(r, 2, -1, rank_rng_fixed);
+    assert_int_equal(r[0].index, 0); /* fastest advertises 0 -> it wins */
+
+    memcpy(r, base, sizeof(base));
+    r[0].reply.max_latency_diff = 50;
+    rank_rng_value = 500;            /* falls in the weight-1000 slice [1,1001) */
+    probe_rank_results(r, 2, -1, rank_rng_fixed);
+    assert_int_equal(r[0].index, 1); /* 20ms behind but inside a 50ms band */
+}
+
+/* Targets tied at the fastest RTT are all candidates even at margin 0, so
+ * weight still distributes load between them. */
+void
+test_rank_zero_margin_weights_ties(void **state)
+{
+    struct probe_result r[] = {
+        { .index = 0,
+          .responded = true,
+          .rtt_ms = 20,
+          .reply = { .priority = 10, .weight = 1, .max_latency_diff = 0 } },
+        { .index = 1,
+          .responded = true,
+          .rtt_ms = 20,
+          .reply = { .priority = 10, .weight = 1000, .max_latency_diff = 0 } },
+    };
+    rank_rng_value = 500; /* falls in the weight-1000 slice [1,1001) */
+    probe_rank_results(r, 2, -1, rank_rng_fixed);
+    assert_int_equal(r[0].index, 1);
+}
+
+/* A target exactly the fastest's advertised margin behind it is still a
+ * candidate ("RTT minus the lowest RTT is less than or equal to the
+ * max_latency_diff of the fastest remote"). */
+void
+test_rank_margin_boundary_is_inclusive(void **state)
+{
+    struct probe_result r[] = {
+        { .index = 0,
+          .responded = true,
+          .rtt_ms = 20,
+          .reply = { .priority = 10, .weight = 1, .max_latency_diff = 10 } },
+        { .index = 1,
+          .responded = true,
+          .rtt_ms = 30,
+          .reply = { .priority = 10, .weight = 1000 } },
+    };
+    rank_rng_value = 500;
+    probe_rank_results(r, 2, -1, rank_rng_fixed);
+    assert_int_equal(r[0].index, 1); /* exactly 10ms behind, in band, wins on weight */
+}
+
+/* When several remotes tie for the fastest, the smallest of their advertised
+ * margins applies, whatever order they were configured in. */
+void
+test_rank_tied_fastest_smallest_margin(void **state)
+{
+    /* A and B answer at 20 ms advertising 50 and 0; C answers at 40 ms with a
+     * weight that wins any draw it is in. With margin 0, C is no candidate. */
+    const struct probe_result a = { .index = 0,
+                                    .responded = true,
+                                    .rtt_ms = 20,
+                                    .reply = { .priority = 10, .max_latency_diff = 50 } };
+    const struct probe_result b = { .index = 1,
+                                    .responded = true,
+                                    .rtt_ms = 20,
+                                    .reply = { .priority = 10, .max_latency_diff = 0 } };
+    const struct probe_result c = { .index = 2,
+                                    .responded = true,
+                                    .rtt_ms = 40,
+                                    .reply = { .priority = 10, .weight = 1000 } };
+
+    struct probe_result ab[] = { a, b, c };
+    struct probe_result ba[] = { b, a, c }; /* B configured first */
+    ba[0].index = 0;
+    ba[1].index = 1;
+
+    rank_rng_value = 500;
+    probe_rank_results(ab, 3, -1, rank_rng_fixed);
+    assert_int_equal(ab[2].index, 2);
+
+    rank_rng_value = 500;
+    probe_rank_results(ba, 3, -1, rank_rng_fixed);
+    assert_int_equal(ba[2].index, 2);
+}
+
+/* Non-responders are placed last, keeping their original relative order. */
+void
+test_rank_nonresponders_last(void **state)
+{
+    struct probe_result r[] = {
+        { .index = 0, .responded = false },
+        { .index = 1, .responded = true, .rtt_ms = 20, .reply = { .priority = 10, .weight = 50 } },
+        { .index = 2, .responded = false },
+        { .index = 3, .responded = true, .rtt_ms = 20, .reply = { .priority = 10, .weight = 50 } },
+    };
+    probe_rank_results(r, 4, 10, rank_rng_zero);
+    assert_int_equal(r[0].index, 1); /* responder (rng_zero keeps order) */
+    assert_int_equal(r[1].index, 3); /* responder */
+    assert_int_equal(r[2].index, 0); /* non-responder, original order kept */
+    assert_int_equal(r[3].index, 2);
+}

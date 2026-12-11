@@ -79,4 +79,30 @@ void test_probe_reply_find_missing(void **state);
 
 void test_probe_reply_find_request_tlv(void **state);
 
+void test_rank_responder_before_nonresponder(void **state);
+
+void test_rank_by_priority(void **state);
+
+void test_rank_candidate_band(void **state);
+
+void test_rank_advertised_margin(void **state);
+
+void test_rank_client_margin_overrides_advertised(void **state);
+
+void test_rank_advertised_zero_margin(void **state);
+
+void test_rank_slower_servers_margin_has_no_effect(void **state);
+
+void test_rank_zero_margin_weights_ties(void **state);
+
+void test_rank_margin_boundary_is_inclusive(void **state);
+
+void test_rank_weighted_selection(void **state);
+
+void test_rank_weighted_keeps_rtt_order_of_rest(void **state);
+
+void test_rank_tied_fastest_smallest_margin(void **state);
+
+void test_rank_nonresponders_last(void **state);
+
 #endif

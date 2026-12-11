@@ -987,7 +987,20 @@ main(void)
         cmocka_unit_test(test_probe_reply_find_skips_unknown),
         cmocka_unit_test(test_probe_reply_find_rejects_unknown_mandatory),
         cmocka_unit_test(test_probe_reply_find_missing),
-        cmocka_unit_test(test_probe_reply_find_request_tlv)
+        cmocka_unit_test(test_probe_reply_find_request_tlv),
+        cmocka_unit_test(test_rank_responder_before_nonresponder),
+        cmocka_unit_test(test_rank_by_priority),
+        cmocka_unit_test(test_rank_candidate_band),
+        cmocka_unit_test(test_rank_advertised_margin),
+        cmocka_unit_test(test_rank_client_margin_overrides_advertised),
+        cmocka_unit_test(test_rank_advertised_zero_margin),
+        cmocka_unit_test(test_rank_slower_servers_margin_has_no_effect),
+        cmocka_unit_test(test_rank_zero_margin_weights_ties),
+        cmocka_unit_test(test_rank_margin_boundary_is_inclusive),
+        cmocka_unit_test(test_rank_weighted_selection),
+        cmocka_unit_test(test_rank_weighted_keeps_rtt_order_of_rest),
+        cmocka_unit_test(test_rank_tied_fastest_smallest_margin),
+        cmocka_unit_test(test_rank_nonresponders_last)
     };
 
     return cmocka_run_group_tests_name("pkt tests", tests, NULL, NULL);

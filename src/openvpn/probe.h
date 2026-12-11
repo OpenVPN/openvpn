@@ -216,4 +216,43 @@ enum probe_verdict
 enum probe_verdict probe_request_check(struct buffer *payload, uint64_t now, uint64_t window_secs,
                                        struct probe_request *req);
 
+/**
+ * Outcome of probing one target, used to order targets best-first.
+ * @c rtt_ms and @c reply are only meaningful when @c responded is true.
+ */
+struct probe_result
+{
+    int index;                /**< caller's identifier for the target; must be
+                               *   unique, it breaks ties deterministically */
+    bool responded;           /**< the target answered the probe */
+    unsigned int rtt_ms;      /**< probe round-trip time in ms */
+    struct probe_reply reply; /**< the values the server advertised */
+};
+
+/**
+ * Order results best-first, in place, per the server-probe selection policy:
+ *   - targets that responded rank before those that did not (non-responders
+ *     keep their original relative order, last);
+ *   - responders are grouped by priority, lowest priority value first;
+ *   - within a priority group, the "candidates" are the responders whose RTT is
+ *     no more than the margin larger than the fastest one's, so the fastest is
+ *     always one. The margin is the client's own setting, else the
+ *     max_latency_diff of the fastest target (the smallest one when several
+ *     tie). Candidates are ordered ahead of non-candidates;
+ *   - candidates are ordered by weighted-random selection, so a server is
+ *     chosen first with probability proportional to its weight; weight-0
+ *     candidates come last. Non-candidates follow, ordered by RTT.
+ *
+ * This is the algorithm of the "probe request and probe reply" section of the
+ * OpenVPN wire protocol spec.
+ *
+ * @param results        results to reorder in place
+ * @param n              number of results
+ * @param client_margin  client's candidate-band margin in ms, or < 0 if the
+ *                       client did not set one
+ * @param rng            returns a non-negative random value (e.g. get_random)
+ */
+void probe_rank_results(struct probe_result *results, int n, int client_margin,
+                        int64_t (*rng)(void));
+
 #endif /* ifndef PROBE_H */
