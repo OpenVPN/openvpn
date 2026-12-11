@@ -43,12 +43,12 @@ void close_tun_afunix(struct tuntap *tt);
 /**
  * Writes a packet to a AF_UNIX based tun device.
  */
-ssize_t write_tun_afunix(struct tuntap *tt, const uint8_t *buf, int len);
+ssize_t write_tun_afunix(struct tuntap *tt, const uint8_t *buf, size_t len);
 
 /**
  * Reads a packet from a AF_UNIX based tun device.
  */
-ssize_t read_tun_afunix(struct tuntap *tt, uint8_t *buf, int len);
+ssize_t read_tun_afunix(struct tuntap *tt, uint8_t *buf, size_t len);
 
 #endif /* AFUNIX_TUN_H */
 

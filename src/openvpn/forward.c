@@ -1931,7 +1931,7 @@ process_outgoing_tun(struct context *c, struct link_socket *in_sock)
 #else
         if (c->c1.tuntap->backend_driver == DRIVER_AFUNIX)
         {
-            size = write_tun_afunix(c->c1.tuntap, BPTR(&c->c2.to_tun), BLEN(&c->c2.to_tun));
+            size = write_tun_afunix(c->c1.tuntap, BPTR(&c->c2.to_tun), BLENZ(&c->c2.to_tun));
         }
         else
         {

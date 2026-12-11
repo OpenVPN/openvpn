@@ -48,11 +48,6 @@
 #include <stdlib.h>
 
 
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wsign-conversion"
-#endif
-
 static void
 tun_afunix_exec_child(const char *dev_node, struct tuntap *tt, const struct env_set *env)
 {
@@ -69,7 +64,7 @@ tun_afunix_exec_child(const char *dev_node, struct tuntap *tt, const struct env_
 
     /* exit when executing fails to easier spot errors here and treat this
      * command like an external script */
-    int flags = S_NOWAITPID | S_SCRIPT | S_FATAL;
+    unsigned int flags = S_NOWAITPID | S_SCRIPT | S_FATAL;
     tt->afunix.childprocess = openvpn_execve_check(&argv, env, flags, msgprefix);
     if (!openvpn_waitpid_check(tt->afunix.childprocess, msgprefix, M_WARN))
     {
@@ -151,7 +146,7 @@ close_tun_afunix(struct tuntap *tt)
 }
 
 ssize_t
-write_tun_afunix(struct tuntap *tt, const uint8_t *buf, int len)
+write_tun_afunix(struct tuntap *tt, const uint8_t *buf, size_t len)
 {
     const char *msg = "ERROR: failure during write to AF_UNIX socket: ";
     if (!openvpn_waitpid_check(tt->afunix.childprocess, msg, M_WARN))
@@ -164,7 +159,7 @@ write_tun_afunix(struct tuntap *tt, const uint8_t *buf, int len)
 }
 
 ssize_t
-read_tun_afunix(struct tuntap *tt, uint8_t *buf, int len)
+read_tun_afunix(struct tuntap *tt, uint8_t *buf, size_t len)
 {
     const char *msg = "ERROR: failure during read from AF_UNIX socket: ";
     if (!openvpn_waitpid_check(tt->afunix.childprocess, msg, M_WARN))
@@ -176,10 +171,6 @@ read_tun_afunix(struct tuntap *tt, uint8_t *buf, int len)
      * with error messages */
     return read(tt->fd, buf, len);
 }
-
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 #else  /* ifndef WIN32 */
 
@@ -199,14 +190,14 @@ close_tun_afunix(struct tuntap *tt)
 }
 
 ssize_t
-write_tun_afunix(struct tuntap *tt, const uint8_t *buf, int len)
+write_tun_afunix(struct tuntap *tt, const uint8_t *buf, size_t len)
 {
     /* should never be called as open_tun_afunix always fails */
     ASSERT(0);
 }
 
 ssize_t
-read_tun_afunix(struct tuntap *tt, uint8_t *buf, int len)
+read_tun_afunix(struct tuntap *tt, uint8_t *buf, size_t len)
 {
     /* should never be called as open_tun_afunix always fails */
     ASSERT(0);
