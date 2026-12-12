@@ -780,10 +780,10 @@ buf_substring_len(const struct buffer *buf, int delim)
  */
 
 bool
-buf_parse(struct buffer *buf, const int delim, char *line, const int size)
+buf_parse(struct buffer *buf, const int delim, char *line, const size_t size)
 {
     bool eol = false;
-    int n = 0;
+    size_t n = 0;
     int c;
 
     ASSERT(size > 0);

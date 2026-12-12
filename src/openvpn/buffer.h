@@ -913,7 +913,7 @@ void buf_catrunc(struct buffer *buf, const char *str);
  *         extracted; true otherwise (including when a delimiter was found
  *         or \c line was truncated).
  */
-bool buf_parse(struct buffer *buf, const int delim, char *line, const int size);
+bool buf_parse(struct buffer *buf, const int delim, char *line, const size_t size);
 
 /** @name Hex Dump
  *  @brief Output a binary buffer to a hex string and return it.

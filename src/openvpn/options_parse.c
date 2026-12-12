@@ -234,17 +234,13 @@ struct in_src
     } u;
 };
 
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wsign-conversion"
-#endif
-
 static bool
-in_src_get(const struct in_src *is, char *line, const int size)
+in_src_get(const struct in_src *is, char *line, const size_t size)
 {
     if (is->type == IS_TYPE_FP)
     {
-        return BOOL_CAST(fgets(line, size, is->u.fp));
+        ASSERT(size <= INT_MAX);
+        return BOOL_CAST(fgets(line, (int)size, is->u.fp));
     }
     else if (is->type == IS_TYPE_BUF)
     {
@@ -284,7 +280,7 @@ read_inline_file(const struct in_src *is, const char *close_tag, int *num_lines,
         if (!buf_safe(&buf, strlen(line) + 1))
         {
             /* Increase buffer size */
-            struct buffer buf2 = alloc_buf(buf.capacity * 2);
+            struct buffer buf2 = alloc_buf(buf_forward_capacity_total(&buf) * 2);
             ASSERT(buf_copy(&buf2, &buf));
             buf_clear(&buf);
             free_buf(&buf);
@@ -302,10 +298,6 @@ read_inline_file(const struct in_src *is, const char *close_tag, int *num_lines,
     secure_memzero(line, sizeof(line));
     return ret;
 }
-
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 static int
 check_inline_file(const struct in_src *is, char *p[], struct gc_arena *gc)

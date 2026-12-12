@@ -589,7 +589,7 @@ ifconfig_pool_write_trigger(struct ifconfig_pool_persist *persist)
 void
 ifconfig_pool_read(struct ifconfig_pool_persist *persist, struct ifconfig_pool *pool)
 {
-    const int buf_size = 128;
+    const size_t buf_size = 128;
 
     update_time();
 

@@ -133,7 +133,7 @@ parse_auth_challenge(const char *auth_challenge, struct gc_arena *gc)
         return NULL;
     }
 
-    const int work_len = (int)len + 1;
+    const size_t work_len = len + 1;
     char *work = (char *)gc_malloc(work_len, false, gc);
 
     struct buffer b;
