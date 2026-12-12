@@ -41,7 +41,7 @@ jobs:
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_INSTALLED_DIR: ${{ github.workspace }}/vcpkg/installed
       VCPKG_BINARY_SOURCES: clear;default,readwrite
-      VCPKG_GIT_COMMIT_ID: aa51188912cc6622d21fef9663697914f94e2855
+      VCPKG_GIT_COMMIT_ID: d07e37a8b507a250a09696253b41e1a82df0240e
     steps:
       - name: Checkout OpenVPN
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,7 +92,7 @@ jobs:
     env:
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_BINARY_SOURCES: clear;default,readwrite
-      VCPKG_GIT_COMMIT_ID: aa51188912cc6622d21fef9663697914f94e2855
+      VCPKG_GIT_COMMIT_ID: d07e37a8b507a250a09696253b41e1a82df0240e
     steps:
       - name: Install dependencies
         run: sudo apt update && sudo apt install -y mingw-w64 unzip build-essential wget python3-docutils man2html-base
@@ -292,7 +292,7 @@ jobs:
       env:
         BUILD_CONFIGURATION: Release
         VCPKG_BINARY_SOURCES: clear;default,readwrite
-        VCPKG_GIT_COMMIT_ID: aa51188912cc6622d21fef9663697914f94e2855
+        VCPKG_GIT_COMMIT_ID: d07e37a8b507a250a09696253b41e1a82df0240e
 
       runs-on: windows-2025-vs2026
       steps:
