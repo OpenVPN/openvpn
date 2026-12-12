@@ -115,8 +115,40 @@ test_add_in6_addr(void **state)
                          mapped_ipv4 ? "::255.255.255.254" : "::ffff:fffe");
 }
 
+static void
+test_ipv6_addr_safe_hexplusbits(void **state)
+{
+    unsigned int netbits = 0;
+
+    assert_true(ipv6_addr_safe_hexplusbits("2001:db8::", &netbits));
+    assert_int_equal(netbits, 64);
+
+    assert_true(ipv6_addr_safe_hexplusbits("2001:db8::/112", &netbits));
+    assert_int_equal(netbits, 112);
+
+    assert_true(ipv6_addr_safe_hexplusbits("::/0", &netbits));
+    assert_int_equal(netbits, 0);
+
+    assert_true(ipv6_addr_safe_hexplusbits("2001:db8::1/128", NULL));
+
+    /* an address of another family is not an IPv6 prefix */
+    assert_false(ipv6_addr_safe_hexplusbits("1.2.3.4", NULL));
+    assert_false(ipv6_addr_safe_hexplusbits("1.2.3.4/64", NULL));
+
+    /* a name must be rejected, not resolved */
+    assert_false(ipv6_addr_safe_hexplusbits("localhost", NULL));
+    assert_false(ipv6_addr_safe_hexplusbits("localhost/64", NULL));
+
+    /* malformed or out of range suffix */
+    assert_false(ipv6_addr_safe_hexplusbits("2001:db8::/129", NULL));
+    assert_false(ipv6_addr_safe_hexplusbits("2001:db8::/64x", NULL));
+
+    assert_false(ipv6_addr_safe_hexplusbits(NULL, NULL));
+}
+
 const struct CMUnitTest socket_tests[] = {
-    cmocka_unit_test(test_add_in6_addr)
+    cmocka_unit_test(test_add_in6_addr),
+    cmocka_unit_test(test_ipv6_addr_safe_hexplusbits)
 };
 
 int
