@@ -926,7 +926,8 @@ ssl_tls1_PRF(const uint8_t *label, size_t label_len, const uint8_t *sec, size_t 
     const md_info_t *md5 = md_get("MD5");
     const md_info_t *sha1 = md_get("SHA1");
 
-    if (label_len > (size_t)INT_MAX)
+    /* NULL if the crypto library was built without MD5 or SHA1 */
+    if (!md5 || !sha1 || label_len > (size_t)INT_MAX)
     {
         return false;
     }
