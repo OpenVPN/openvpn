@@ -9009,7 +9009,10 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
     else if (streq(p[0], "hand-window") && p[1] && !p[2])
     {
         VERIFY_PERMISSION(OPT_P_TLS_PARMS);
-        options->handshake_window = positive_atoi(p[1], msglevel);
+        if (!atoi_constrained(p[1], &options->handshake_window, p[0], 1, INT_MAX, msglevel))
+        {
+            goto err;
+        }
     }
     else if (streq(p[0], "tran-window") && p[1] && !p[2])
     {
