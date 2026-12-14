@@ -4340,6 +4340,7 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
 #endif
     else if (streq(p[0], "disable-dco"))
     {
+        VERIFY_PERMISSION(OPT_P_GENERAL);
         options->disable_dco = true;
     }
     else if (streq(p[0], "dev-node") && p[1] && !p[2])
