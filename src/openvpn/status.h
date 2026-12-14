@@ -62,6 +62,7 @@ struct status_output
     struct event_timeout et;
 
     bool errors;
+    bool truncated; /* a line was too long and skipped */
 };
 
 struct status_output *status_open(const char *filename, const int refresh_freq, const int msglevel,
