@@ -6,6 +6,11 @@
 #include "run_command.h"
 #include "networking.h"
 
+#ifdef TARGET_FREEBSD
+#include <sys/param.h>
+#include <net/route.h>
+#endif
+
 #if defined(TARGET_FREEBSD) || defined(TARGET_DRAGONFLY)
 
 static int
@@ -39,6 +44,10 @@ net_route_v4(const char *op, const in_addr_t *dst, int prefixlen, const in_addr_
     {
         argv_printf_cat(&argv, "-fib %d", table);
     }
+#if __FreeBSD_version >= 1600019
+    /* Without a metric, route delete matches with any metric. */
+    argv_printf_cat(&argv, "-metric %d", metric > 0 ? metric : RT_DEFAULT_METRIC);
+#endif
 #endif
 
     argv_msg(D_ROUTE, &argv);
@@ -82,6 +91,9 @@ net_route_v6(const char *op, const struct in6_addr *dst, int prefixlen, const st
     {
         argv_printf_cat(&argv, "-fib %d", table);
     }
+#if __FreeBSD_version >= 1600019
+    argv_printf_cat(&argv, "-metric %d", metric > 0 ? metric : RT_DEFAULT_METRIC);
+#endif
 #endif
 
     argv_msg(D_ROUTE, &argv);
