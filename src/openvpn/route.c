@@ -1449,6 +1449,16 @@ is_on_link(const struct route_ipv4 *r, const unsigned int flags,
 }
 #endif
 
+#if !defined(ROUTE_NET_API) && !defined(TARGET_ANDROID) && !defined(_WIN32)
+/* Log and run a route command, returning RTA_SUCCESS or RTA_ERROR */
+static int
+route_exec(const struct argv *argv, const struct env_set *es, const char *error_message)
+{
+    argv_msg(D_ROUTE, argv);
+    return openvpn_execve_check(argv, es, 0, error_message) ? RTA_SUCCESS : RTA_ERROR;
+}
+#endif
+
 bool
 add_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
           const struct route_gateway_info *rgi, /* may be NULL */
@@ -1607,9 +1617,7 @@ add_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
         argv_printf_cat(&argv, "%d", r->metric);
     }
 
-    argv_msg(D_ROUTE, &argv);
-    bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: Solaris route add command failed");
-    status = ret ? RTA_SUCCESS : RTA_ERROR;
+    status = route_exec(&argv, es, "ERROR: Solaris route add command failed");
 
 #elif defined(TARGET_DARWIN)
 
@@ -1634,9 +1642,7 @@ add_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
         argv_printf_cat(&argv, "-net %s %s %s", network, gateway, netmask);
     }
 
-    argv_msg(D_ROUTE, &argv);
-    bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: OS X route add command failed");
-    status = ret ? RTA_SUCCESS : RTA_ERROR;
+    status = route_exec(&argv, es, "ERROR: OS X route add command failed");
 
 #elif defined(TARGET_OPENBSD) || defined(TARGET_NETBSD)
 
@@ -1653,18 +1659,14 @@ add_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
 
     /* FIXME -- add on-link support for OpenBSD/NetBSD */
 
-    argv_msg(D_ROUTE, &argv);
-    bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: OpenBSD/NetBSD route add command failed");
-    status = ret ? RTA_SUCCESS : RTA_ERROR;
+    status = route_exec(&argv, es, "ERROR: OpenBSD/NetBSD route add command failed");
 
 #elif defined(TARGET_AIX)
 
     {
         int netbits = netmask_to_netbits2(r->netmask);
         argv_printf(&argv, "%s add -net %s/%d %s", ROUTE_PATH, network, netbits, gateway);
-        argv_msg(D_ROUTE, &argv);
-        bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: AIX route add command failed");
-        status = ret ? RTA_SUCCESS : RTA_ERROR;
+        status = route_exec(&argv, es, "ERROR: AIX route add command failed");
     }
 
 #elif defined(TARGET_HAIKU)
@@ -1672,9 +1674,7 @@ add_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
     /* ex: route add /dev/net/ipro1000/0 0.0.0.0 gw 192.168.1.1 netmask 128.0.0.0 */
     argv_printf(&argv, "%s add %s inet %s gw %s netmask %s", ROUTE_PATH, rgi->iface, network,
                 gateway, netmask);
-    argv_msg(D_ROUTE, &argv);
-    bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: Haiku inet route add command failed");
-    status = ret ? RTA_SUCCESS : RTA_ERROR;
+    status = route_exec(&argv, es, "ERROR: Haiku inet route add command failed");
 
 #else  /* if defined(ROUTE_NET_API) */
     msg(M_FATAL,
@@ -1864,9 +1864,7 @@ add_route_ipv6(struct route_ipv6 *r6, const struct tuntap *tt, unsigned int flag
         argv_printf_cat(&argv, "0");
     }
 
-    argv_msg(D_ROUTE, &argv);
-    bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: Solaris route add -inet6 command failed");
-    status = ret ? RTA_SUCCESS : RTA_ERROR;
+    status = route_exec(&argv, es, "ERROR: Solaris route add -inet6 command failed");
 
 #elif defined(TARGET_DARWIN)
 
@@ -1881,42 +1879,32 @@ add_route_ipv6(struct route_ipv6 *r6, const struct tuntap *tt, unsigned int flag
         argv_printf_cat(&argv, "-iface %s", device);
     }
 
-    argv_msg(D_ROUTE, &argv);
-    bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: MacOS X route add -inet6 command failed");
-    status = ret ? RTA_SUCCESS : RTA_ERROR;
+    status = route_exec(&argv, es, "ERROR: MacOS X route add -inet6 command failed");
 
 #elif defined(TARGET_OPENBSD)
 
     argv_printf(&argv, "%s add -inet6 %s -prefixlen %d %s", ROUTE_PATH, network, r6->netbits,
                 gateway);
 
-    argv_msg(D_ROUTE, &argv);
-    bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: OpenBSD route add -inet6 command failed");
-    status = ret ? RTA_SUCCESS : RTA_ERROR;
+    status = route_exec(&argv, es, "ERROR: OpenBSD route add -inet6 command failed");
 
 #elif defined(TARGET_NETBSD)
 
     argv_printf(&argv, "%s add -inet6 %s/%d %s", ROUTE_PATH, network, r6->netbits, gateway);
 
-    argv_msg(D_ROUTE, &argv);
-    bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: NetBSD route add -inet6 command failed");
-    status = ret ? RTA_SUCCESS : RTA_ERROR;
+    status = route_exec(&argv, es, "ERROR: NetBSD route add -inet6 command failed");
 
 #elif defined(TARGET_AIX)
 
     argv_printf(&argv, "%s add -inet6 %s/%d %s", ROUTE_PATH, network, r6->netbits, gateway);
-    argv_msg(D_ROUTE, &argv);
-    bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: AIX route add command failed");
-    status = ret ? RTA_SUCCESS : RTA_ERROR;
+    status = route_exec(&argv, es, "ERROR: AIX route add command failed");
 
 #elif defined(TARGET_HAIKU)
 
     /* ex: route add /dev/net/ipro1000/0 inet6 :: gw beef::cafe prefixlen 64 */
     argv_printf(&argv, "%s add %s inet6 %s gw %s prefixlen %d", ROUTE_PATH, r6->iface, network,
                 gateway, r6->netbits);
-    argv_msg(D_ROUTE, &argv);
-    bool ret = openvpn_execve_check(&argv, es, 0, "ERROR: Haiku inet6 route add command failed");
-    status = ret ? RTA_SUCCESS : RTA_ERROR;
+    status = route_exec(&argv, es, "ERROR: Haiku inet6 route add command failed");
 
 #else  /* if defined(ROUTE_NET_API) */
     msg(M_FATAL,
@@ -2029,8 +2017,7 @@ delete_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
 
     argv_printf(&argv, "%s delete %s -netmask %s %s", ROUTE_PATH, network, netmask, gateway);
 
-    argv_msg(D_ROUTE, &argv);
-    openvpn_execve_check(&argv, es, 0, "ERROR: Solaris route delete command failed");
+    route_exec(&argv, es, "ERROR: Solaris route delete command failed");
 
 #elif defined(TARGET_DARWIN)
 
@@ -2044,15 +2031,13 @@ delete_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
         argv_printf(&argv, "%s delete -net %s %s %s", ROUTE_PATH, network, gateway, netmask);
     }
 
-    argv_msg(D_ROUTE, &argv);
-    openvpn_execve_check(&argv, es, 0, "ERROR: OS X route delete command failed");
+    route_exec(&argv, es, "ERROR: OS X route delete command failed");
 
 #elif defined(TARGET_OPENBSD) || defined(TARGET_NETBSD)
 
     argv_printf(&argv, "%s delete -net %s %s -netmask %s", ROUTE_PATH, network, gateway, netmask);
 
-    argv_msg(D_ROUTE, &argv);
-    openvpn_execve_check(&argv, es, 0, "ERROR: OpenBSD/NetBSD route delete command failed");
+    route_exec(&argv, es, "ERROR: OpenBSD/NetBSD route delete command failed");
 
 #elif defined(TARGET_ANDROID)
     /* Avoids the unused variables warnings that all other platforms use
@@ -2067,8 +2052,7 @@ delete_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
     {
         int netbits = netmask_to_netbits2(r->netmask);
         argv_printf(&argv, "%s delete -net %s/%d %s", ROUTE_PATH, network, netbits, gateway);
-        argv_msg(D_ROUTE, &argv);
-        openvpn_execve_check(&argv, es, 0, "ERROR: AIX route delete command failed");
+        route_exec(&argv, es, "ERROR: AIX route delete command failed");
     }
 
 #elif defined(TARGET_HAIKU)
@@ -2076,8 +2060,7 @@ delete_route(struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags,
     /* ex: route delete /dev/net/ipro1000/0 inet 192.168.0.0 gw 192.168.1.1 netmask 255.255.0.0 */
     argv_printf(&argv, "%s delete %s inet %s gw %s netmask %s", ROUTE_PATH, rgi->iface, network,
                 gateway, netmask);
-    argv_msg(D_ROUTE, &argv);
-    openvpn_execve_check(&argv, es, 0, "ERROR: Haiku inet route delete command failed");
+    route_exec(&argv, es, "ERROR: Haiku inet route delete command failed");
 
 #else  /* if defined(ROUTE_NET_API) */
     msg(M_FATAL,
@@ -2182,8 +2165,7 @@ delete_route_ipv6(const struct route_ipv6 *r6, const struct tuntap *tt, const st
 
     argv_printf(&argv, "%s delete -inet6 %s/%d %s", ROUTE_PATH, network, r6->netbits, gateway);
 
-    argv_msg(D_ROUTE, &argv);
-    openvpn_execve_check(&argv, es, 0, "ERROR: Solaris route delete -inet6 command failed");
+    route_exec(&argv, es, "ERROR: Solaris route delete -inet6 command failed");
 
 #elif defined(TARGET_DARWIN)
 
@@ -2198,29 +2180,25 @@ delete_route_ipv6(const struct route_ipv6 *r6, const struct tuntap *tt, const st
         argv_printf_cat(&argv, "-iface %s", device);
     }
 
-    argv_msg(D_ROUTE, &argv);
-    openvpn_execve_check(&argv, es, 0, "ERROR: MacOS X route delete -inet6 command failed");
+    route_exec(&argv, es, "ERROR: MacOS X route delete -inet6 command failed");
 
 #elif defined(TARGET_OPENBSD)
 
     argv_printf(&argv, "%s delete -inet6 %s -prefixlen %d %s", ROUTE_PATH, network, r6->netbits,
                 gateway);
 
-    argv_msg(D_ROUTE, &argv);
-    openvpn_execve_check(&argv, es, 0, "ERROR: OpenBSD route delete -inet6 command failed");
+    route_exec(&argv, es, "ERROR: OpenBSD route delete -inet6 command failed");
 
 #elif defined(TARGET_NETBSD)
 
     argv_printf(&argv, "%s delete -inet6 %s/%d %s", ROUTE_PATH, network, r6->netbits, gateway);
 
-    argv_msg(D_ROUTE, &argv);
-    openvpn_execve_check(&argv, es, 0, "ERROR: NetBSD route delete -inet6 command failed");
+    route_exec(&argv, es, "ERROR: NetBSD route delete -inet6 command failed");
 
 #elif defined(TARGET_AIX)
 
     argv_printf(&argv, "%s delete -inet6 %s/%d %s", ROUTE_PATH, network, r6->netbits, gateway);
-    argv_msg(D_ROUTE, &argv);
-    openvpn_execve_check(&argv, es, 0, "ERROR: AIX route delete command failed");
+    route_exec(&argv, es, "ERROR: AIX route delete command failed");
 
 #elif defined(TARGET_ANDROID)
     msg(D_ROUTE_DEBUG, "Deleting routes on Android is not possible/not "
@@ -2234,8 +2212,7 @@ delete_route_ipv6(const struct route_ipv6 *r6, const struct tuntap *tt, const st
     /* ex: route delete /dev/net/ipro1000/0 inet6 :: gw beef::cafe prefixlen 64 */
     argv_printf(&argv, "%s delete %s inet6 %s gw %s prefixlen %d", ROUTE_PATH, r6->iface, network,
                 gateway, r6->netbits);
-    argv_msg(D_ROUTE, &argv);
-    openvpn_execve_check(&argv, es, 0, "ERROR: Haiku inet6 route delete command failed");
+    route_exec(&argv, es, "ERROR: Haiku inet6 route delete command failed");
 
 #else  /* if defined(ROUTE_NET_API) */
     msg(M_FATAL,
