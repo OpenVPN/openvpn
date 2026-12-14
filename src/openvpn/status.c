@@ -189,7 +189,7 @@ status_close(struct status_output *so)
     bool ret = true;
     if (so)
     {
-        if (so->errors)
+        if (so->errors || so->truncated)
         {
             ret = false;
         }
@@ -233,7 +233,13 @@ status_printf(struct status_output *so, const char *format, ...)
 
         if (stat < 0 || stat >= STATUS_PRINTF_MAXLEN)
         {
-            so->errors = true;
+            if (!so->truncated)
+            {
+                msg(M_WARN, "WARNING: skipping status lines longer than %d characters",
+                    STATUS_PRINTF_MAXLEN - 1);
+            }
+            so->truncated = true;
+            return;
         }
 
         if (so->msglevel >= 0 && !so->errors)
