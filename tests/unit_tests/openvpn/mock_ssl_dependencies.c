@@ -64,3 +64,9 @@ verify_cert(struct tls_session *session, openvpn_x509_cert_t *cert, int cert_dep
 {
     return FAILURE;
 }
+
+void
+do_setenv_x509(struct env_set *es, const char *name, char *value, int depth)
+{
+    assert_false(true);
+}

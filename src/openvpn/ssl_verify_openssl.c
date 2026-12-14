@@ -94,7 +94,7 @@ verify_callback(int preverify_ok, X509_STORE_CTX *ctx)
         goto cleanup;
     }
 
-    struct buffer cert_hash = x509_get_sha256_fingerprint(current_cert, &gc);
+    const struct buffer cert_hash = x509_get_fingerprint(current_cert, MD_SHA256, &gc);
     cert_hash_remember(session, X509_STORE_CTX_get_error_depth(ctx), &cert_hash);
 
     /* did peer present cert which was signed by our root cert? */
@@ -393,22 +393,25 @@ err:
 }
 
 struct buffer
-x509_get_sha1_fingerprint(X509 *cert, struct gc_arena *gc)
+x509_get_fingerprint(X509 *cert, hash_algo_type algo, struct gc_arena *gc)
 {
-    const EVP_MD *sha1 = EVP_sha1();
-    struct buffer hash = alloc_buf_gc((size_t)EVP_MD_size(sha1), gc);
-    X509_digest(cert, EVP_sha1(), BPTR(&hash), NULL);
-    ASSERT(buf_inc_len(&hash, (int)EVP_MD_size(sha1)));
-    return hash;
-}
+    const EVP_MD *md = NULL;
+    switch (algo)
+    {
+        case MD_SHA1:
+            md = EVP_sha1();
+            break;
 
-struct buffer
-x509_get_sha256_fingerprint(X509 *cert, struct gc_arena *gc)
-{
-    const EVP_MD *sha256 = EVP_sha256();
-    struct buffer hash = alloc_buf_gc((size_t)EVP_MD_size(sha256), gc);
-    X509_digest(cert, EVP_sha256(), BPTR(&hash), NULL);
-    ASSERT(buf_inc_len(&hash, (int)EVP_MD_size(sha256)));
+        case MD_SHA256:
+            md = EVP_sha256();
+            break;
+    }
+    ASSERT(md);
+
+    const int md_size = (int)EVP_MD_size(md);
+    struct buffer hash = alloc_buf_gc((size_t)md_size, gc);
+    X509_digest(cert, md, BPTR(&hash), NULL);
+    ASSERT(buf_inc_len(&hash, md_size));
     return hash;
 }
 
@@ -501,23 +504,6 @@ x509_track_add(const struct x509_track **ll_head, const char *name, msglvl_t msg
     }
 }
 
-/* worker method for setenv_x509_track */
-static void
-do_setenv_x509(struct env_set *es, const char *name, char *value, int depth)
-{
-    char *name_expand;
-    size_t name_expand_size;
-
-    string_mod(value, CC_ANY, CC_CRLF, '?');
-    msg(D_X509_ATTR, "X509 ATTRIBUTE name='%s' value='%s' depth=%d", name, value, depth);
-    name_expand_size = 64 + strlen(name);
-    name_expand = (char *)malloc(name_expand_size);
-    check_malloc_return(name_expand);
-    snprintf(name_expand, name_expand_size, "X509_%d_%s", depth, name);
-    setenv_str(es, name_expand, value);
-    free(name_expand);
-}
-
 void
 x509_setenv_track(const struct x509_track *xt, struct env_set *es, const int depth, X509 *x509)
 {
@@ -539,19 +525,10 @@ x509_setenv_track(const struct x509_track *xt, struct env_set *es, const int dep
                 case NID_sha1:
                 case NID_sha256:
                 {
-                    struct buffer fp_buf;
-                    char *fp_str = NULL;
-
-                    if (xt->nid == NID_sha1)
-                    {
-                        fp_buf = x509_get_sha1_fingerprint(x509, &gc);
-                    }
-                    else
-                    {
-                        fp_buf = x509_get_sha256_fingerprint(x509, &gc);
-                    }
-
-                    fp_str = format_hex_ex(BPTR(&fp_buf), BLEN(&fp_buf), 0, 1 | FHE_CAPS, ":", &gc);
+                    const hash_algo_type algo = xt->nid == NID_sha1 ? MD_SHA1 : MD_SHA256;
+                    struct buffer fp_buf = x509_get_fingerprint(x509, algo, &gc);
+                    char *fp_str =
+                        format_hex_ex(BPTR(&fp_buf), BLENZ(&fp_buf), 0, 1 | FHE_CAPS, ":", &gc);
                     do_setenv_x509(es, xt->name, fp_str, depth);
                 }
                 break;

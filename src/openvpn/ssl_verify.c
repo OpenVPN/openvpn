@@ -53,6 +53,19 @@ string_mod_remap_name(char *str)
     string_mod(str, CC_PRINT, CC_CRLF, '_');
 }
 
+void
+do_setenv_x509(struct env_set *es, const char *name, char *value, int depth)
+{
+    string_mod(value, CC_ANY, CC_CRLF, '?');
+    msg(D_X509_ATTR, "X509 ATTRIBUTE name='%s' value='%s' depth=%d", name, value, depth);
+    const size_t name_expand_size = 64 + strlen(name);
+    char *name_expand = malloc(name_expand_size);
+    check_malloc_return(name_expand);
+    snprintf(name_expand, name_expand_size, "X509_%d_%s", depth, name);
+    setenv_str(es, name_expand, value);
+    free(name_expand);
+}
+
 /*
  * Export the untrusted IP address and port to the environment
  */
@@ -433,8 +446,8 @@ verify_cert_set_env(struct env_set *es, openvpn_x509_cert_t *peer_cert, int cert
 
     /* export X509 cert fingerprints */
     {
-        struct buffer sha1 = x509_get_sha1_fingerprint(peer_cert, &gc);
-        struct buffer sha256 = x509_get_sha256_fingerprint(peer_cert, &gc);
+        struct buffer sha1 = x509_get_fingerprint(peer_cert, MD_SHA1, &gc);
+        struct buffer sha256 = x509_get_fingerprint(peer_cert, MD_SHA256, &gc);
 
         snprintf(envname, sizeof(envname), "tls_digest_%d", cert_depth);
         setenv_str(es, envname, format_hex_ex(BPTR(&sha1), BLEN(&sha1), 0, 1, ":", &gc));
@@ -676,31 +689,7 @@ verify_cert(struct tls_session *session, openvpn_x509_cert_t *cert, int cert_dep
 
     if (cert_depth == opt->verify_hash_depth && opt->verify_hash)
     {
-        struct buffer cert_fp = { 0 };
-
-        switch (opt->verify_hash_algo)
-        {
-            case MD_SHA1:
-                cert_fp = x509_get_sha1_fingerprint(cert, &gc);
-                break;
-
-            case MD_SHA256:
-                cert_fp = x509_get_sha256_fingerprint(cert, &gc);
-                break;
-
-            default:
-                /* This should normally not happen at all; the algorithm used
-                 * is parsed by add_option() [options.c] and set to a predefined
-                 * value in an enumerated type.  So if this unlikely scenario
-                 * happens, consider this a failure
-                 */
-                msg(M_WARN,
-                    "Unexpected invalid algorithm used with "
-                    "--verify-hash (%i)",
-                    opt->verify_hash_algo);
-                ret = FAILURE;
-                goto cleanup;
-        }
+        struct buffer cert_fp = x509_get_fingerprint(cert, opt->verify_hash_algo, &gc);
 
         if (BLEN(&cert_fp) == 0)
         {

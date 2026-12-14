@@ -76,7 +76,7 @@ verify_callback(void *session_obj, mbedtls_x509_crt *cert, int cert_depth, uint3
     }
 
     /* Remember certificate hash */
-    struct buffer cert_fingerprint = x509_get_sha256_fingerprint(cert, &gc);
+    const struct buffer cert_fingerprint = x509_get_fingerprint(cert, MD_SHA256, &gc);
     cert_hash_remember(session, cert_depth, &cert_fingerprint);
 
     if (session->opt->verify_hash_no_ca)
@@ -529,26 +529,28 @@ err:
     return FAILURE;
 }
 
-static struct buffer
-x509_get_fingerprint(const mbedtls_md_info_t *md_info, mbedtls_x509_crt *cert, struct gc_arena *gc)
+struct buffer
+x509_get_fingerprint(mbedtls_x509_crt *cert, hash_algo_type algo, struct gc_arena *gc)
 {
+    mbedtls_md_type_t md_type = MBEDTLS_MD_NONE;
+    switch (algo)
+    {
+        case MD_SHA1:
+            md_type = MBEDTLS_MD_SHA1;
+            break;
+
+        case MD_SHA256:
+            md_type = MBEDTLS_MD_SHA256;
+            break;
+    }
+    ASSERT(md_type != MBEDTLS_MD_NONE);
+
+    const mbedtls_md_info_t *md_info = mbedtls_md_info_from_type(md_type);
     const size_t md_size = mbedtls_md_get_size(md_info);
     struct buffer fingerprint = alloc_buf_gc(md_size, gc);
     mbedtls_md(md_info, cert->raw.p, cert->raw.len, BPTR(&fingerprint));
     ASSERT(buf_inc_len(&fingerprint, (int)md_size));
     return fingerprint;
-}
-
-struct buffer
-x509_get_sha1_fingerprint(mbedtls_x509_crt *cert, struct gc_arena *gc)
-{
-    return x509_get_fingerprint(mbedtls_md_info_from_type(MBEDTLS_MD_SHA1), cert, gc);
-}
-
-struct buffer
-x509_get_sha256_fingerprint(mbedtls_x509_crt *cert, struct gc_arena *gc)
-{
-    return x509_get_fingerprint(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), cert, gc);
 }
 
 char *
@@ -567,22 +569,6 @@ x509_get_subject(mbedtls_x509_crt *cert, struct gc_arena *gc)
     }
 
     return subject;
-}
-
-static void
-do_setenv_x509(struct env_set *es, const char *name, char *value, int depth)
-{
-    char *name_expand;
-    size_t name_expand_size;
-
-    string_mod(value, CC_ANY, CC_CRLF, '?');
-    msg(D_X509_ATTR, "X509 ATTRIBUTE name='%s' value='%s' depth=%d", name, value, depth);
-    name_expand_size = 64 + strlen(name);
-    name_expand = (char *)malloc(name_expand_size);
-    check_malloc_return(name_expand);
-    snprintf(name_expand, name_expand_size, "X509_%d_%s", depth, name);
-    setenv_str(es, name_expand, value);
-    free(name_expand);
 }
 
 static char *
@@ -728,23 +714,14 @@ x509_setenv_track(const struct x509_track *xt, struct env_set *es, const int dep
     {
         if (depth == 0 || (xt->flags & XT_FULL_CHAIN))
         {
-            if (0 == strcmp(xt->name, "SHA1") || 0 == strcmp(xt->name, "SHA256"))
+            const bool is_sha1 = strcmp(xt->name, "SHA1") == 0;
+            if (is_sha1 || strcmp(xt->name, "SHA256") == 0)
             {
                 /* Fingerprint is not part of X509 structure */
-                struct buffer cert_hash;
-                char *fingerprint;
-
-                if (0 == strcmp(xt->name, "SHA1"))
-                {
-                    cert_hash = x509_get_sha1_fingerprint(cert, &gc);
-                }
-                else
-                {
-                    cert_hash = x509_get_sha256_fingerprint(cert, &gc);
-                }
-
-                fingerprint =
-                    format_hex_ex(BPTR(&cert_hash), BLEN(&cert_hash), 0, 1 | FHE_CAPS, ":", &gc);
+                const hash_algo_type algo = is_sha1 ? MD_SHA1 : MD_SHA256;
+                struct buffer cert_hash = x509_get_fingerprint(cert, algo, &gc);
+                char *fingerprint =
+                    format_hex_ex(BPTR(&cert_hash), BLENZ(&cert_hash), 0, 1 | FHE_CAPS, ":", &gc);
                 do_setenv_x509(es, xt->name, fingerprint, depth);
             }
             else

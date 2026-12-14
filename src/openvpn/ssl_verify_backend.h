@@ -75,6 +75,17 @@ void cert_hash_remember(struct tls_session *session, const int cert_depth,
                         const struct buffer *cert_hash);
 
 /*
+ * Export an X509 attribute as the X509_<depth>_<name> environment variable,
+ * replacing CR and LF in value with '?'.
+ *
+ * @param es            Environment set to add the variable to
+ * @param name          Attribute name
+ * @param value         Attribute value, modified in place
+ * @param depth         Depth of the certificate the attribute belongs to
+ */
+void do_setenv_x509(struct env_set *es, const char *name, char *value, int depth);
+
+/*
  * Library-specific functions.
  *
  * The following functions must be implemented on a library-specific basis.
@@ -91,24 +102,16 @@ void cert_hash_remember(struct tls_session *session, const int cert_depth,
 char *x509_get_subject(openvpn_x509_cert_t *cert, struct gc_arena *gc);
 
 /**
- * Retrieve the certificate's SHA1 fingerprint.
+ * Retrieve the certificate's fingerprint.
  *
  * @param cert          Certificate to retrieve the fingerprint from.
+ * @param algo          Hash algorithm to use.
  * @param gc            Garbage collection arena to use when allocating string.
  *
- * @return              a string containing the certificate fingerprint
+ * @return              a buffer containing the certificate fingerprint
  */
-struct buffer x509_get_sha1_fingerprint(openvpn_x509_cert_t *cert, struct gc_arena *gc);
-
-/**
- * Retrieve the certificate's SHA256 fingerprint.
- *
- * @param cert          Certificate to retrieve the fingerprint from.
- * @param gc            Garbage collection arena to use when allocating string.
- *
- * @return              a string containing the certificate fingerprint
- */
-struct buffer x509_get_sha256_fingerprint(openvpn_x509_cert_t *cert, struct gc_arena *gc);
+struct buffer x509_get_fingerprint(openvpn_x509_cert_t *cert, hash_algo_type algo,
+                                   struct gc_arena *gc);
 
 /*
  * Retrieve the certificate's username from the specified field.
