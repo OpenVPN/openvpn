@@ -248,6 +248,17 @@ test_incoming_push_message_not_updatable_option(void **state)
 }
 
 static void
+test_push_update_option_optional_and_not_updatable(void **state)
+{
+    char line[] = "?dev tun";
+    uint64_t push_update_option_flags = 0;
+    int i = 0;
+
+    assert_false(check_push_update_option_flags(line, &i, &push_update_option_flags));
+    assert_true(push_update_option_flags & PUSH_OPT_OPTIONAL);
+}
+
+static void
 test_incoming_push_message_mix(void **state)
 {
     struct context *c = *state;
@@ -650,6 +661,7 @@ main(void)
                                         teardown),
         cmocka_unit_test_setup_teardown(test_incoming_push_message_1, setup, teardown),
         cmocka_unit_test_setup_teardown(test_incoming_push_message_bad_format, setup, teardown),
+        cmocka_unit_test(test_push_update_option_optional_and_not_updatable),
         cmocka_unit_test_setup_teardown(test_incoming_push_message_mix, setup, teardown),
         cmocka_unit_test_setup_teardown(test_incoming_push_message_mix2, setup, teardown),
         cmocka_unit_test_setup_teardown(test_incoming_push_continuation_route_accumulation, setup,
