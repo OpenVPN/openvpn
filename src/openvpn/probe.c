@@ -141,7 +141,7 @@ probe_tlv_find(struct buffer *payload, uint16_t wanted_type, struct buffer *valu
 bool
 probe_request_find(struct buffer *payload, struct probe_request *req)
 {
-    struct buffer value;
+    struct buffer value = { 0 };
     return probe_tlv_find(payload, TLV_TYPE_PROBE_REQUEST, &value)
            && probe_request_read(&value, req);
 }
@@ -149,7 +149,7 @@ probe_request_find(struct buffer *payload, struct probe_request *req)
 bool
 probe_reply_find(struct buffer *payload, struct probe_reply *reply)
 {
-    struct buffer value;
+    struct buffer value = { 0 };
     return probe_tlv_find(payload, TLV_TYPE_PROBE_REPLY, &value)
            && probe_reply_read(&value, reply);
 }
