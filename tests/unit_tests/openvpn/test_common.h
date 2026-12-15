@@ -59,8 +59,9 @@ typedef int ovpn_cmocka_line_t;
 
 #include <cmocka_version.h>
 
-/* handle differences in different 2.x versions */
-#if CMOCKA_VERSION_INT >= CM_VERSION_INT(2, 0, 3)
+/* mock_assert() takes a size_t line only in 2.0.3 and 2.0.4 */
+#if CMOCKA_VERSION_INT >= CM_VERSION_INT(2, 0, 3) \
+    && CMOCKA_VERSION_INT < CM_VERSION_INT(2, 0, 5)
 typedef size_t ovpn_cmocka_line_t;
 #else
 typedef int ovpn_cmocka_line_t;
