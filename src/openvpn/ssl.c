@@ -1872,20 +1872,31 @@ write_string(struct buffer *buf, const char *str, const int maxlen)
  * buffer \c buf. Will return the non-negative value if reading was successful.
  * The returned value will include the trailing 0 byte.
  *
- * If the message is over the capacity or could not be read
- * it will return the negative length that was in the
- * header and try to skip the string. If the string cannot be skipped, the
- * buf will stay at the current position or position + 2
+ * If the header itself cannot be read, -1 is returned and the buffer stays
+ * at the current position. If the length reported by the header is zero,
+ * zero is returned and the buffer is at position + 2. If the length reported
+ * by the header is bigger than @p capacity, \c -length is returned and the
+ * buffer is either at position + 2 + length or position + 2 (depending on
+ * whether @c length is also bigger than the length of the buffer). If the
+ * length reported by the header is not bigger than @p capacity but the
+ * string cannot be read, \c -length is returned and the buffer is at
+ * position + 2.
  */
 static int
 read_string(struct buffer *buf, char *str, const unsigned int capacity)
 {
     const int len = buf_read_u16(buf);
-    if (len < 1 || len > (int)capacity)
+    if (len < 0)
+    {
+        return -1;
+    }
+    if (len == 0)
+    {
+        return 0;
+    }
+    if (len > (int)capacity)
     {
         buf_advance(buf, len);
-
-        /* will also return 0 for a no string being present */
         return -len;
     }
     if (!buf_read(buf, str, len))
