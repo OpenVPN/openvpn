@@ -352,17 +352,10 @@ openvpn_main(int argc, char *argv[])
 
 #ifdef _WIN32
 
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wsign-conversion"
-#endif
-
 int
 wmain(int argc, wchar_t *wargv[])
 {
     char **argv;
-    int ret;
-    int i;
 
     /* Initialize the message output, so that msg() can be used below */
     error_reset();
@@ -393,23 +386,26 @@ wmain(int argc, wchar_t *wargv[])
         return 1;
     }
 
-    if ((argv = calloc(argc + 1, sizeof(char *))) == NULL)
+    if ((argv = calloc((size_t)argc + 1, sizeof(char *))) == NULL)
     {
         LocalFree(wargv);
         return 1;
     }
 
-    for (i = 0; i < argc; i++)
+    for (int i = 0; i < argc; i++)
     {
-        int n = WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, NULL, 0, NULL, NULL);
-        argv[i] = malloc(n);
-        WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, argv[i], n, NULL, NULL);
+        int size = WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, NULL, 0, NULL, NULL);
+        argv[i] = malloc((size_t)size);
+        if (!WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, argv[i], size, NULL, NULL))
+        {
+            msg(M_FATAL | M_ERRNO, "Failed to convert command line to UTF-8.");
+        }
     }
     LocalFree(wargv);
 
-    ret = openvpn_main(argc, argv);
+    int ret = openvpn_main(argc, argv);
 
-    for (i = 0; i < argc; i++)
+    for (int i = 0; i < argc; i++)
     {
         free(argv[i]);
     }
@@ -417,10 +413,6 @@ wmain(int argc, wchar_t *wargv[])
 
     return ret;
 }
-
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 #else  /* ifdef _WIN32 */
 int
