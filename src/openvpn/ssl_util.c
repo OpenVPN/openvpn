@@ -86,6 +86,12 @@ extract_var_peer_info(const char *peer_info, const char *var, struct gc_arena *g
     return var_value;
 }
 
+bool
+peer_info_has_var(const char *peer_info, const char *var)
+{
+    return peer_info_extract_varstr(peer_info, var) != NULL;
+}
+
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsign-conversion"

@@ -2575,7 +2575,7 @@ multi_client_connect_compress_migrate(struct multi_context *m, struct multi_inst
 
     if (o->comp.flags & COMP_F_MIGRATE && mi->context.c2.tls_multi->remote_usescomp)
     {
-        if (peer_info && strstr(peer_info, "IV_COMP_STUBv2=1"))
+        if (peer_info_extract_uint(peer_info, "IV_COMP_STUBv2=") == 1)
         {
             push_option(o, "compress stub-v2", M_USAGE);
         }

@@ -72,7 +72,7 @@ tls_peer_supports_ncp(const char *peer_info)
     {
         return false;
     }
-    else if (tls_peer_info_ncp_ver(peer_info) >= 2 || strstr(peer_info, "IV_CIPHERS="))
+    else if (tls_peer_info_ncp_ver(peer_info) >= 2 || peer_info_has_var(peer_info, "IV_CIPHERS="))
     {
         return true;
     }
@@ -251,7 +251,7 @@ ncp_get_best_cipher(const char *server_list, const char *peer_info, const char *
     /* non-NCP clients without OCC?  "assume nothing" */
     /* For client doing the newer version of NCP (that send IV_CIPHERS)
      * we cannot assume that they will accept remote_cipher */
-    if (remote_cipher == NULL || (peer_info && strstr(peer_info, "IV_CIPHERS=")))
+    if (remote_cipher == NULL || peer_info_has_var(peer_info, "IV_CIPHERS="))
     {
         remote_cipher = "";
     }

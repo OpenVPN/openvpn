@@ -68,6 +68,16 @@ peer_info_extract_uint(const char *peer_info, const char *field);
 char *extract_var_peer_info(const char *peer_info, const char *var, struct gc_arena *gc);
 
 /**
+ * Checks whether a variable is present in peer info
+ *
+ * @param peer_info     The peer's peer_info
+ * @param var           The variable including =, e.g. IV_CIPHERS=
+ *
+ * @return  true if a line of peer_info starts with var, false otherwise
+ */
+bool peer_info_has_var(const char *peer_info, const char *var);
+
+/**
  * Extracts the IV_PROTO variable and returns its value or 0
  * if it cannot be extracted.
  *

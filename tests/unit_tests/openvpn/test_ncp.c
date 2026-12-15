@@ -181,6 +181,17 @@ test_extract_client_ciphers(void **state)
     assert_string_equal("BF-CBC:FOO-BAR", peer_list);
     assert_true(tls_peer_supports_ncp(client_peer_info));
 
+    /* IV_CIPHERS in the name or the value of another variable is not IV_CIPHERS */
+    client_peer_info = "UV_IV_CIPHERS=BF-CBC:FOO-BAR\nIV_BAR=7";
+    peer_list = tls_peer_ncp_list(client_peer_info, &gc);
+    assert_string_equal("", peer_list);
+    assert_false(tls_peer_supports_ncp(client_peer_info));
+
+    client_peer_info = "IV_GUI_VER=IV_CIPHERS=BF-CBC\nIV_BAR=7";
+    peer_list = tls_peer_ncp_list(client_peer_info, &gc);
+    assert_string_equal("", peer_list);
+    assert_false(tls_peer_supports_ncp(client_peer_info));
+
     client_peer_info = "IV_YOLO=NO\nIV_BAR=7";
     peer_list = tls_peer_ncp_list(client_peer_info, &gc);
     assert_string_equal("", peer_list);
@@ -209,6 +220,13 @@ test_poor_man(void **state)
 
     best_cipher = ncp_get_best_cipher(serverlistbfcbc, "IV_YOLO=NO\nIV_BAR=7", "BF-CBC", &gc);
 
+    assert_string_equal(best_cipher, "BF-CBC");
+
+    /* UV_IV_CIPHERS does not make the client a NCP client, its OCC cipher is still used */
+    best_cipher = ncp_get_best_cipher(serverlistbfcbc, "UV_IV_CIPHERS=AES-128-GCM\nIV_BAR=7",
+                                      "BF-CBC", &gc);
+
+    assert_non_null(best_cipher);
     assert_string_equal(best_cipher, "BF-CBC");
 
 
