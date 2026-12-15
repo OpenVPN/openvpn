@@ -40,6 +40,7 @@ option(ENABLE_LZ4 "BUILD with lz4" ON)
 option(ENABLE_LZO "BUILD with lzo" ON)
 option(ENABLE_PKCS11 "BUILD with pkcs11-helper" ON)
 option(USE_WERROR "Treat compiler warnings as errors (-Werror)" ON)
+option(ENABLE_HARDENING "Add compiler and linker hardening flags (except on Windows)" ON)
 option(FAKE_ANDROID "Target Android but do not use actual cross compile/Android cmake to build for simple compile checks on Linux")
 option(ENABLE_DEBUG "Enable building with debug" OFF)
 
@@ -129,6 +130,13 @@ else ()
     if (USE_WERROR)
         add_compile_options(-Werror)
     endif ()
+endif ()
+
+# Hardening flags for GCC and Clang, see contrib/cmake/hardening.cmake.
+# MSVC has its own above. MinGW is left alone as in configure: there
+# -fstack-protector-strong can make the executables depend on libssp-0.dll.
+if (ENABLE_HARDENING AND NOT WIN32)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/contrib/cmake/hardening.cmake)
 endif ()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
