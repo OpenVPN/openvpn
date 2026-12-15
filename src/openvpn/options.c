@@ -9050,6 +9050,8 @@ add_option(struct options *options,
                                                    || !p[2]))
     {
         VERIFY_PERMISSION(OPT_P_GENERAL|OPT_P_INLINE);
+        /* the last --crl-verify wins, including its mode */
+        options->ssl_flags &= ~SSLF_CRL_VERIFY_DIR;
         if (p[2] && streq(p[2], "dir"))
         {
             options->ssl_flags |= SSLF_CRL_VERIFY_DIR;
