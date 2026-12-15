@@ -1,6 +1,29 @@
 OpenVPN ChangeLog
 Copyright (C) 2002-2025 OpenVPN Inc <sales@openvpn.net>
 
+2026.12.16 -- Version 2.6.24
+
+Frank Lichtenheld (2):
+      automake: Add build-tests recursive target
+      openssl_compat: Add X509_get0_serialNumber for OpenSSL 1.0.2
+
+Gert Doering (1):
+      Backport extra_certs_file bugfix + MS bool workaround to 2.6
+
+Max Fillinger (3):
+      Check for null-bytes in certificate subjects
+      Reject certificates with too large serial numbers
+      Add cast to BN_num_bytes return value for AWS-LC
+
+Razvan Cojocaru (3):
+      tls_crypt: append cipher final output at buffer end
+      socket: check the address family in addrlist_match()
+      forward: drop datagrams from an unspecified source address
+
+chesain (1):
+      CONTRIBUTING: add Gerrit option + links
+
+
 2026.09.23 -- Version 2.6.23
 
 Arne Schwabe (3):

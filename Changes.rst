@@ -1,3 +1,54 @@
+Overview of changes in 2.6.24
+=============================
+Security fixes
+--------------
+- avoid crash bug on sufficiently-malformed incoming UDP packets
+  (CVE-2026-142094).  Those could be sent from hosts on the same
+  link as an OpenVPN server, or by authenticated TAP VPN clients
+  through the tunnel.
+
+  (Issue found & fix provided by Razvan Cojocaru <razvanc@mailbox.org>)
+
+- avoid CPU starvation bug in TLS handshake on mbedTLS builds when
+  receiving oversized certificates (CVE-2026-135412).
+
+  (Issue reported by Arturs Parker and Jim Biniyaz, ResilientX Security,
+   tracked in Github: OpenVPN/openvpn-private-issues#187)
+
+- socket_util: check the address family in addrlist_match()
+
+  This could lead to a stack over-read in certain conditions, but
+  no malicious effects could be achieved.
+
+- Check for NULL-Bytes in certificate subjects - refuse all such certificates
+  now as "invalid" (CVE-2026-84790).
+
+  (Bug reported by Vivek Parikh <vivek.parikh@breachx.ai>, tracked in
+   Github: OpenVPN/openvpn-private-issues#163)
+
+Bug fixes
+---------
+- check_file_access: fix --extra-certs access check
+
+- tls_crypt: append cipher final output at buffer end
+  (more a safeguard than a real bugfix)
+
+Long Term Support
+-----------------
+- avoid bool-related warnings on newer MSVC compilers, so compiles
+  are warning-free again
+
+- add X509_get0_serialNumber() compatibility shim for older OpenSSL versions
+
+- Add cast to BN_num_bytes return value for AWS-LC
+
+- automake: Add build-tests recursive target
+
+Documentation
+-------------
+- CONTRIBUTING: add Gerrit option + links
+
+
 Overview of changes in 2.6.23
 =============================
 Security fixes
