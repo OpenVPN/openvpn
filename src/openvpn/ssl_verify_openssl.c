@@ -746,7 +746,7 @@ x509_verify_cert_ku(X509 *x509, const unsigned int *const expected_ku, size_t ex
     {
         if (ASN1_BIT_STRING_get_bit(ku, i))
         {
-            nku |= 1 << (7 - i);
+            nku |= 1u << (7 - i);
         }
     }
 

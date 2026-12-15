@@ -120,7 +120,7 @@ ip_checksum(const sa_family_t af, const uint8_t *payload, const int len_payload,
             const uint8_t *src_addr, const uint8_t *dest_addr, const int proto)
 {
     uint32_t sum = 0;
-    int addr_len = (af == AF_INET) ? 4 : 16;
+    const int addr_len = (af == AF_INET) ? 4 : 16;
 
     /*
      * make 16 bit words out of every two adjacent 8 bit words and  */
@@ -128,8 +128,8 @@ ip_checksum(const sa_family_t af, const uint8_t *payload, const int len_payload,
      */
     for (int i = 0; i < len_payload; i += 2)
     {
-        sum += (uint16_t)(((payload[i] << 8) & 0xFF00)
-                          + ((i + 1 < len_payload) ? (payload[i + 1] & 0xFF) : 0));
+        const uint8_t next_byte = (i + 1 < len_payload) ? payload[i + 1] : 0;
+        sum += (uint16_t)((payload[i] << 8) + next_byte);
     }
 
     /*
@@ -138,11 +138,11 @@ ip_checksum(const sa_family_t af, const uint8_t *payload, const int len_payload,
      */
     for (int i = 0; i < addr_len; i += 2)
     {
-        sum += (uint16_t)((src_addr[i] << 8) & 0xFF00) + (src_addr[i + 1] & 0xFF);
+        sum += (uint16_t)((src_addr[i] << 8) + src_addr[i + 1]);
     }
     for (int i = 0; i < addr_len; i += 2)
     {
-        sum += (uint16_t)((dest_addr[i] << 8) & 0xFF00) + (dest_addr[i + 1] & 0xFF);
+        sum += (uint16_t)((dest_addr[i] << 8) + dest_addr[i + 1]);
     }
 
     /* the length of the payload */
