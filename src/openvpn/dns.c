@@ -58,11 +58,6 @@ dns_server_port_parse(in_port_t *port, const char *port_str)
     return true;
 }
 
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wsign-conversion"
-#endif
-
 bool
 dns_server_addr_parse(struct dns_server *server, const char *addr)
 {
@@ -88,7 +83,7 @@ dns_server_addr_parse(struct dns_server *server, const char *addr)
             {
                 return false;
             }
-            copylen = first_colon - addr;
+            copylen = (size_t)(last_colon - addr);
         }
         af = AF_INET;
     }
@@ -103,7 +98,7 @@ dns_server_addr_parse(struct dns_server *server, const char *addr)
             {
                 return false;
             }
-            copylen = bracket - addr;
+            copylen = (size_t)(bracket - addr);
         }
         af = AF_INET6;
     }
@@ -148,10 +143,6 @@ dns_server_addr_parse(struct dns_server *server, const char *addr)
     freeaddrinfo(ai);
     return true;
 }
-
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 bool
 dns_domain_list_append(struct dns_domain **entry, char **domains, struct gc_arena *gc)
