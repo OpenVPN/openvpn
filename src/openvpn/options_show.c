@@ -341,11 +341,6 @@ show_pull_filter_list(const struct pull_filter_list *l)
     }
 }
 
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wsign-conversion"
-#endif
-
 void
 show_settings(const struct options *o)
 {
@@ -560,7 +555,7 @@ show_settings(const struct options *o)
         SHOW_INT(verify_hash_depth);
         struct gc_arena gc = gc_new();
         const struct verify_hash_list *hl = o->verify_hash;
-        int digest_len =
+        const size_t digest_len =
             (o->verify_hash_algo == MD_SHA1) ? SHA_DIGEST_LENGTH : SHA256_DIGEST_LENGTH;
         while (hl)
         {
@@ -632,9 +627,5 @@ show_settings(const struct options *o)
     show_tuntap_options(&o->tuntap_options);
 #endif
 }
-
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 #endif /* ifndef ENABLE_SMALL */
