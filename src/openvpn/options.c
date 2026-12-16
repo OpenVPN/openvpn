@@ -7399,7 +7399,16 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
         size_t j;
         for (j = 1; j < MAX_PARMS && p[j] != NULL; ++j)
         {
-            sscanf(p[j], "%x", &(options->remote_cert_ku[j - 1]));
+            char *endptr = NULL;
+            unsigned long val = strtoul(p[j], &endptr, 16);
+
+            /* The value should be one byte in hexadecimal. */
+            if (val == 0 || val > 255 || *endptr != '\0')
+            {
+                msg(msglevel, "Invalid remote-cert-ku: \"%s\"", p[j]);
+                goto err;
+            }
+            options->remote_cert_ku[j - 1] = (unsigned int)val;
         }
         if (j == 1)
         {
