@@ -1464,9 +1464,6 @@ verify_user_pass_plugin(struct tls_session *session, struct tls_multi *multi,
     int retval = OPENVPN_PLUGIN_FUNC_ERROR;
     struct key_state *ks = &session->key[KS_PRIMARY]; /* primary key */
 
-    /* set password in private env space */
-    setenv_str(session->opt->es, "password", up->password);
-
     /* generate filename for deferred auth control file */
     if (!key_state_gen_auth_control_files(&ks->plugin_auth, session->opt))
     {
@@ -1476,6 +1473,9 @@ verify_user_pass_plugin(struct tls_session *session, struct tls_multi *multi,
             __func__);
         return retval;
     }
+
+    /* set password in private env space */
+    setenv_str(session->opt->es, "password", up->password);
 
     /* call command */
     retval = plugin_call(session->opt->plugins, OPENVPN_PLUGIN_AUTH_USER_PASS_VERIFY, NULL, NULL,
