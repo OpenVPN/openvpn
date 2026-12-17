@@ -1072,8 +1072,6 @@ process_incoming_link_part1(struct context *c, const struct link_socket_info *ls
 
         if (c->c2.tls_multi)
         {
-            uint8_t opcode = *BPTR(&c->c2.buf) >> P_OPCODE_SHIFT;
-
             /*
              * If DCO is enabled, the kernel drivers require that the
              * other end only sends P_DATA_V2 packets. V1 are unknown
@@ -1082,7 +1080,8 @@ process_incoming_link_part1(struct context *c, const struct link_socket_info *ls
              *
              * This can only happen with particular old (2.4.0-2.4.4) servers.
              */
-            if ((opcode == P_DATA_V1) && dco_enabled(&c->options))
+            if (c->c2.buf.len > 0 && (*BPTR(&c->c2.buf) >> P_OPCODE_SHIFT) == P_DATA_V1
+                && dco_enabled(&c->options))
             {
                 msg(D_LINK_ERRORS, "Data Channel Offload doesn't support DATA_V1 packets. "
                                    "Upgrade your server to 2.4.5 or newer.");
