@@ -747,20 +747,6 @@ context_init_1(struct context *c)
 
     do_link_socket_addr_new(c);
 
-#if defined(ENABLE_PKCS11)
-    if (c->first_time)
-    {
-        int i;
-        pkcs11_initialize(true, c->options.pkcs11_pin_cache_period);
-        for (i = 0; i < MAX_PARMS && c->options.pkcs11_providers[i] != NULL; i++)
-        {
-            pkcs11_addProvider(
-                c->options.pkcs11_providers[i], c->options.pkcs11_protected_authentication[i],
-                c->options.pkcs11_private_mode[i], c->options.pkcs11_cert_private[i]);
-        }
-    }
-#endif
-
 #if 0 /* test get_user_pass with GET_USER_PASS_NEED_OK flag */
     {
         /*
@@ -782,6 +768,26 @@ context_init_1(struct context *c)
      */
     sd_notifyf(0, "READY=1\nSTATUS=Pre-connection initialization successful\nMAINPID=%lu",
                (unsigned long)getpid());
+#endif
+}
+
+void
+init_pkcs11(const struct context *c)
+{
+#if defined(ENABLE_PKCS11)
+    if (c->first_time)
+    {
+        if (!pkcs11_initialize(true, c->options.pkcs11_pin_cache_period))
+        {
+            msg(M_FATAL, "ERROR: pkcs11-helper initialization failed.");
+        }
+        for (int i = 0; i < MAX_PARMS && c->options.pkcs11_providers[i] != NULL; i++)
+        {
+            pkcs11_addProvider(
+                c->options.pkcs11_providers[i], c->options.pkcs11_protected_authentication[i],
+                c->options.pkcs11_private_mode[i], c->options.pkcs11_cert_private[i]);
+        }
+    }
 #endif
 }
 

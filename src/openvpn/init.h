@@ -35,6 +35,8 @@ void context_clear_2(struct context *c);
 
 void context_init_1(struct context *c);
 
+void init_pkcs11(const struct context *c);
+
 void context_clear_all_except_first_time(struct context *c);
 
 bool init_static(void);

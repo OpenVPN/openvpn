@@ -280,6 +280,11 @@ openvpn_main(int argc, char *argv[])
                 write_pid_file(c.options.writepid, c.options.chroot_dir);
             }
 
+            /* Initialize PKCS#11 before the management interface is opened:
+             * commands such as pkcs11-id-count use it, and --management-hold
+             * lets them be issued while open_management() is waiting. */
+            init_pkcs11(&c);
+
 #ifdef ENABLE_MANAGEMENT
             /* open management subsystem */
             if (!open_management(&c))
