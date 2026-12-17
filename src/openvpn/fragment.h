@@ -68,6 +68,10 @@ struct fragment
 
     int max_frag_size; /**< Maximum size of each %fragment. */
 
+    int total_size;    /**< Size of the datagram being reassembled, as
+                        *   announced by its last %fragment, or 0 while
+                        *   that %fragment has not been received yet. */
+
 #define FRAG_MAP_MASK 0xFFFFFFFF
     /**< Mask for reassembly map. */
 #define MAX_FRAGS     32 /**< Maximum number of fragments per packet. */
