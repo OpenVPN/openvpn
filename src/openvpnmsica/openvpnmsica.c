@@ -290,7 +290,7 @@ find_adapters(_In_ MSIHANDLE hInstall, _In_z_ LPCWSTR szzHardwareIDs,
     {
         SetLastError(uiResult); /* MSDN does not mention MsiSetProperty() to set GetLastError(). But
                                    we do have an error code. Set last error manually. */
-        msg(M_NONFATAL | M_ERRNO, "%s: MsiSetProperty(\"%s\") failed", __FUNCTION__,
+        msg(M_NONFATAL | M_ERRNO, "%s: MsiSetProperty(\"%ls\") failed", __FUNCTION__,
             szAdaptersPropertyName);
         goto cleanup_szAdaptersActive;
     }
@@ -300,7 +300,7 @@ find_adapters(_In_ MSIHANDLE hInstall, _In_z_ LPCWSTR szzHardwareIDs,
         /* MSDN does not mention MsiSetProperty() to set GetLastError(). But
          * we do have an error code. Set last error manually. */
         SetLastError(uiResult);
-        msg(M_NONFATAL | M_ERRNO, "%s: MsiSetProperty(\"%s\") failed", __FUNCTION__,
+        msg(M_NONFATAL | M_ERRNO, "%s: MsiSetProperty(\"%ls\") failed", __FUNCTION__,
             szActiveAdaptersPropertyName);
         goto cleanup_szAdaptersActive;
     }
@@ -437,7 +437,7 @@ StartOpenVPNGUI(_In_ MSIHANDLE hInstall)
     if (!ShellExecuteEx(&sei))
     {
         uiResult = GetLastError();
-        msg(M_NONFATAL | M_ERRNO, "%s: ShellExecuteEx(%s) failed", __FUNCTION__, szPath);
+        msg(M_NONFATAL | M_ERRNO, "%s: ShellExecuteEx(\"%ls\") failed", __FUNCTION__, szPath);
         goto cleanup_malloc_szPath;
     }
 
