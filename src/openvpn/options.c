@@ -7131,8 +7131,7 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
             verify_hash_depth = 1;
         }
 
-        options->verify_hash_algo = MD_SHA256;
-
+        hash_algo_type algo = MD_SHA256;
         int digest_len = SHA256_DIGEST_LENGTH;
 
         if (options->verify_hash && options->verify_hash_depth != verify_hash_depth)
@@ -7148,7 +7147,7 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
         {
             if ((!p[2] && !is_inline) || (p[2] && streq(p[2], "SHA1")))
             {
-                options->verify_hash_algo = MD_SHA1;
+                algo = MD_SHA1;
                 digest_len = SHA_DIGEST_LENGTH;
             }
             else if (p[2] && !streq(p[2], "SHA256"))
@@ -7161,6 +7160,13 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
             }
         }
 
+        if (options->verify_hash && options->verify_hash_algo != algo)
+        {
+            msg(msglevel, "All --verify-hash entries must use the same algorithm "
+                          "(default SHA1, inline SHA256)");
+            goto err;
+        }
+
         struct verify_hash_list *newlist;
         newlist = parse_hash_fingerprint_multiline(p[1], digest_len, msglevel, &options->gc);
 
@@ -7168,6 +7174,7 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
         if (!options->verify_hash)
         {
             options->verify_hash = newlist;
+            options->verify_hash_algo = algo;
             options->verify_hash_depth = verify_hash_depth;
         }
         else

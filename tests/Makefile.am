@@ -18,7 +18,7 @@ AM_TESTSUITE_SUMMARY_HEADER = ' for $(PACKAGE_STRING) System Tests'
 SH_LOG_DRIVER = $(SHELL) $(top_srcdir)/forked-test-driver
 
 if !WIN32
-test_scripts = t_client.sh t_lpback.sh t_cltsrv.sh t_server_null.sh
+test_scripts = t_client.sh t_lpback.sh t_verify_hash.sh t_cltsrv.sh t_server_null.sh
 
 check_PROGRAMS = ntlm_support
 if HAVE_SITNL
@@ -34,6 +34,7 @@ dist_noinst_SCRIPTS = \
 	t_cltsrv.sh \
 	t_cltsrv-down.sh \
 	t_lpback.sh \
+	t_verify_hash.sh \
 	t_net.sh \
 	t_server_null.sh \
 	t_server_null_client.sh \
