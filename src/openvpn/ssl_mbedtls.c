@@ -1204,11 +1204,6 @@ print_details(struct key_state_ssl *ks_ssl, const char *prefix)
 void
 show_available_tls_ciphers_list(const char *cipher_list, const char *tls_cert_profile, bool tls13)
 {
-    if (tls13)
-    {
-        /* mbed TLS has no TLS 1.3 support currently */
-        return;
-    }
     struct tls_root_ctx tls_ctx;
     const int *ciphers = mbedtls_ssl_list_ciphersuites();
 
@@ -1221,10 +1216,30 @@ show_available_tls_ciphers_list(const char *cipher_list, const char *tls_cert_pr
         ciphers = tls_ctx.allowed_ciphers;
     }
 
-    while (*ciphers != 0)
+    const char *tls13_prefix = "TLS1-3";
+    if (tls13)
     {
-        printf("%s\n", mbedtls_ssl_get_ciphersuite_name(*ciphers));
-        ciphers++;
+        while (*ciphers != 0)
+        {
+            const char *ciphersuite_name = mbedtls_ssl_get_ciphersuite_name(*ciphers);
+            if (strncmp(ciphersuite_name, tls13_prefix, strlen(tls13_prefix)) == 0)
+            {
+                printf("%s\n", ciphersuite_name);
+            }
+            ciphers++;
+        }
+    }
+    else
+    {
+        while (*ciphers != 0)
+        {
+            const char *ciphersuite_name = mbedtls_ssl_get_ciphersuite_name(*ciphers);
+            if (strncmp(ciphersuite_name, tls13_prefix, strlen(tls13_prefix)) != 0)
+            {
+                printf("%s\n", ciphersuite_name);
+            }
+            ciphers++;
+        }
     }
     tls_ctx_free(&tls_ctx);
 }
