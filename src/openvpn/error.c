@@ -388,7 +388,7 @@ dont_mute(msglvl_t flags)
     if (mute_cutoff > 0 && !(flags & M_NOMUTE))
     {
         const msglvl_t mute_level = DECODE_MUTE_LEVEL(flags);
-        if (mute_level == mute_category)
+        if (mute_level > 0 && mute_level == mute_category)
         {
             if (mute_count == mute_cutoff)
             {
