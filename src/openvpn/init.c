@@ -299,27 +299,14 @@ static bool
 management_callback_send_cc_message(void *arg, const char *command, const char *parameters)
 {
     struct context *c = (struct context *)arg;
-    size_t len = strlen(command) + 1;
-    if (parameters)
-    {
-        len += 1 + strlen(parameters);
-    }
-    if (len > PUSH_BUNDLE_SIZE)
+    char cc_string[PUSH_BUNDLE_SIZE];
+
+    if (!checked_snprintf(cc_string, sizeof(cc_string), "%s%s%s", command,
+                          parameters ? "," : "", parameters ? parameters : ""))
     {
         return false;
     }
-
-    struct gc_arena gc = gc_new();
-    struct buffer buf = alloc_buf_gc(len, &gc);
-    ASSERT(buf_printf(&buf, "%s", command));
-    if (parameters)
-    {
-        ASSERT(buf_printf(&buf, ",%s", parameters));
-    }
-    bool status = send_control_channel_string(c, BSTR(&buf), D_PUSH);
-
-    gc_free(&gc);
-    return status;
+    return send_control_channel_string(c, cc_string, D_PUSH);
 }
 
 static unsigned int
