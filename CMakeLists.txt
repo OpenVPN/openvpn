@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.14)
+cmake_minimum_required(VERSION 3.20)
 set(CMAKE_CONFIGURATION_TYPES "Release;Debug;ASAN")
 project(openvpn)
 
@@ -16,7 +16,7 @@ find_package(PkgConfig REQUIRED)
 include(CheckSymbolExists)
 include(CheckIncludeFiles)
 include(CheckCCompilerFlag)
-include(CheckLinkerFlag OPTIONAL)
+include(CheckLinkerFlag)
 include(CheckTypeSize)
 include(CheckStructHasMember)
 include(CTest)
@@ -682,12 +682,7 @@ if (BUILD_TESTING)
     endif ()
 
     # MSVC and Apple's LLVM ld do not support --wrap
-    # This test requires cmake >= 3.18, so check if check_linker_flag is
-    # available
-    if (COMMAND check_linker_flag)
-        check_linker_flag(C -Wl,--wrap=parse_line LD_SUPPORTS_WRAP)
-    endif()
-
+    check_linker_flag(C -Wl,--wrap=parse_line LD_SUPPORTS_WRAP)
     # Clang-cl (which is also MSVC) is wrongly detected to support wrap
     if (NOT MSVC AND "${LD_SUPPORTS_WRAP}")
         list(APPEND unit_tests
