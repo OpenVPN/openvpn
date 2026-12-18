@@ -213,6 +213,16 @@ errors.
   messages, therefore it is useful to use ``--log`` or ``--log-append`` to
   write these messages to a file.
 
+  Since OpenVPN 2.7, the automatic Windows service runs ``openvpn.exe``
+  as the virtual account ``NT SERVICE\OpenVPNService``, and privileged
+  operations are delegated to the interactive service. The configuration
+  file and every file it references (certificates, private keys) must be
+  readable by this account. Grant access to the service account only, not
+  to regular users, for example::
+
+     icacls "C:\Program Files\OpenVPN\config\client.ovpn" /grant "NT SERVICE\OpenVPNService:R"
+     icacls "C:\Program Files\OpenVPN\config\client.key" /grant "NT SERVICE\OpenVPNService:R"
+
 --show-adapters
   (Standalone) Show available TAP-Win32 adapters which can be selected
   using the ``--dev-node`` option. On non-Windows systems, the
