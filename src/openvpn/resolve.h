@@ -72,12 +72,6 @@ in_addr_t get_ip_addr(const char *ip_string, msglvl_t msglevel, bool *error);
 bool get_ipv6_addr(const char *hostname, struct in6_addr *network, unsigned int *netbits,
                    msglvl_t msglevel);
 
-static inline bool
-ipv6_addr_safe_hexplusbits(const char *ipv6_prefix_spec)
-{
-    return get_ipv6_addr(ipv6_prefix_spec, NULL, NULL, M_WARN);
-}
-
 int openvpn_getaddrinfo(unsigned int flags, const char *hostname, const char *servname,
                         int resolve_retry_seconds, struct signal_info *sig_info, int ai_family,
                         struct addrinfo **res);
