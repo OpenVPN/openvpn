@@ -29,6 +29,9 @@
 
 bool pkcs11_initialize(const bool fProtectedAuthentication, const int nPINCachePeriod);
 
+/* The caller owns pin_file and must clear it before freeing the options. */
+void pkcs11_set_pin_file(const char *pin_file);
+
 void pkcs11_terminate(void);
 
 bool pkcs11_addProvider(const char *const provider, const bool fProtectedAuthentication,

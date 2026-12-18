@@ -210,9 +210,16 @@ _pkcs11_openvpn_pin_prompt(void *const global_data, void *const user_data,
     char prompt[1024];
     CLEAR(token_pass);
 
-    (void)global_data;
+    const char *pin_file = global_data;
     (void)user_data;
-    (void)retry;
+
+    if (retry && pin_file && !streq(pin_file, "stdin"))
+    {
+        /* A reconnect would otherwise submit the same PIN again. */
+        msg(M_FATAL, "PKCS#11: Token rejected the PIN from --pkcs11-pin. "
+                     "Check the file before restarting OpenVPN.");
+        return false;
+    }
 
     ASSERT(token != NULL);
 
@@ -221,7 +228,7 @@ _pkcs11_openvpn_pin_prompt(void *const global_data, void *const user_data,
     token_pass.defined = false;
     token_pass.nocache = true;
 
-    if (!get_user_pass(&token_pass, NULL, prompt,
+    if (!get_user_pass(&token_pass, pin_file, prompt,
                        GET_USER_PASS_MANAGEMENT | GET_USER_PASS_PASSWORD_ONLY
                            | GET_USER_PASS_NOFATAL))
     {
@@ -240,6 +247,16 @@ _pkcs11_openvpn_pin_prompt(void *const global_data, void *const user_data,
         {
             return true;
         }
+    }
+}
+
+void
+pkcs11_set_pin_file(const char *pin_file)
+{
+    CK_RV rv = pkcs11h_setPINPromptHook(_pkcs11_openvpn_pin_prompt, (void *)pin_file);
+    if (rv != CKR_OK)
+    {
+        msg(M_FATAL, "PKCS#11: Cannot set PIN hook %ld-'%s'", rv, pkcs11h_getMessage(rv));
     }
 }
 
@@ -278,12 +295,6 @@ pkcs11_initialize(const bool protected_auth, const int nPINCachePeriod)
     }
 
     if ((rv = pkcs11h_setTokenPromptHook(_pkcs11_openvpn_token_prompt, NULL)) != CKR_OK)
-    {
-        msg(M_FATAL, "PKCS#11: Cannot set hooks %ld-'%s'", rv, pkcs11h_getMessage(rv));
-        goto cleanup;
-    }
-
-    if ((rv = pkcs11h_setPINPromptHook(_pkcs11_openvpn_pin_prompt, NULL)) != CKR_OK)
     {
         msg(M_FATAL, "PKCS#11: Cannot set hooks %ld-'%s'", rv, pkcs11h_getMessage(rv));
         goto cleanup;
