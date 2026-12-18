@@ -650,7 +650,8 @@ certificates and keys: https://github.com/OpenVPN/easy-rsa
     11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff:00
     </verify-hash>
 
-If the option is inlined, ``algo`` is always :code:`SHA256`.
+  If the option is inlined, ``algo`` is always :code:`SHA256`.
+  All ``--verify-hash`` entries must use the same algorithm.
 
 --peer-fingerprint args
    Specify a SHA256 fingerprint or list of SHA256 fingerprints to verify
