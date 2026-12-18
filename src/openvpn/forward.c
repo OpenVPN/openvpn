@@ -1520,13 +1520,16 @@ process_incoming_tun(struct context *c, struct link_socket *out_sock)
         {
             drop_if_recursive_routing(c, &c->c2.buf);
         }
-        /*
-         * The --passtos and --mssfix options require
-         * us to examine the IP header (IPv4 or IPv6).
-         */
-        unsigned int flags =
-            PIPV4_PASSTOS | PIP_MSSFIX | PIPV4_CLIENT_NAT | PIPV6_ICMP_NOHOST_CLIENT;
-        process_ip_header(c, flags, &c->c2.buf, out_sock);
+        /* On a server, traffic read from TUN is headed to the client. */
+        if (c->options.mode != MODE_SERVER && block_ipv6(c, &c->c2.buf, &c->c2.to_tun))
+        {
+            c->c2.buf.len = 0;
+        }
+        else
+        {
+            process_ip_header(c, PIPV4_PASSTOS | PIP_MSSFIX | PIPV4_CLIENT_NAT, &c->c2.buf,
+                              out_sock);
+        }
     }
     if (c->c2.buf.len > 0)
     {
@@ -1538,36 +1541,26 @@ process_incoming_tun(struct context *c, struct link_socket *out_sock)
     }
 }
 
-/**
- * Forges a IPv6 ICMP packet with a no route to host error code from the
- * IPv6 packet in buf and sends it directly back to the client via the tun
- * device when used on a client and via the link if used on the server.
- *
- * @param c         Tunnel context
- * @param buf       The buf containing the packet for which the icmp6
- *                  unreachable should be constructed.
- * @param client    Determines whether to the send packet back via tun or link
- */
-void
-ipv6_send_icmp_unreachable(struct context *c, const struct buffer *buf, bool client)
+bool
+block_ipv6(struct context *c, const struct buffer *buf, struct buffer *outbuf)
 {
 #define MAX_ICMPV6LEN 1280
-    struct openvpn_icmp6hdr icmp6out;
-    CLEAR(icmp6out);
-
-    /*
-     * Get a buffer to the ip packet, is_ipv6 automatically forwards
-     * the buffer to the ip packet
-     */
     struct buffer inputipbuf = *buf;
-
-    is_ipv6(TUNNEL_TYPE(c->c1.tuntap), &inputipbuf);
-
-    if (BLEN(&inputipbuf) < (int)sizeof(struct openvpn_ipv6hdr))
+    if (!c->options.block_ipv6 || !is_ipv6(TUNNEL_TYPE(c->c1.tuntap), &inputipbuf))
     {
-        return;
+        return false;
     }
 
+    /* Drop short IPv6 packets without generating a reply. */
+    *outbuf = c->c2.buffers->aux_buf;
+    if (BLEN(&inputipbuf) < (int)sizeof(struct openvpn_ipv6hdr))
+    {
+        outbuf->len = 0;
+        return true;
+    }
+
+    struct openvpn_icmp6hdr icmp6out;
+    CLEAR(icmp6out);
     const struct openvpn_ipv6hdr *pip6 = (struct openvpn_ipv6hdr *)BPTR(&inputipbuf);
 
     /* Copy version, traffic class, flow label from input packet */
@@ -1621,19 +1614,8 @@ ipv6_send_icmp_unreachable(struct context *c, const struct buffer *buf, bool cli
 
     pip6out.payload_len = htons(icmp_len);
 
-    /* Construct the packet as outgoing packet back to the client */
-    struct buffer *outbuf;
-    if (client)
-    {
-        c->c2.to_tun = c->c2.buffers->aux_buf;
-        outbuf = &(c->c2.to_tun);
-    }
-    else
-    {
-        c->c2.to_link = c->c2.buffers->aux_buf;
-        outbuf = &(c->c2.to_link);
-    }
-    ASSERT(buf_init(outbuf, totalheader_len));
+    /* Leave room for the data channel headers when returning a reply over the link. */
+    ASSERT(buf_init(outbuf, c->c2.frame.buf.headroom + totalheader_len));
 
     /* Fill the end of the buffer with original packet */
     ASSERT(buf_safe(outbuf, payload_len));
@@ -1658,11 +1640,6 @@ ipv6_send_icmp_unreachable(struct context *c, const struct buffer *buf, bool cli
      */
     if (TUNNEL_TYPE(c->c1.tuntap) == DEV_TYPE_TAP)
     {
-        if (BLEN(buf) < (int)sizeof(struct openvpn_ethhdr))
-        {
-            return;
-        }
-
         const struct openvpn_ethhdr *orig_ethhdr = (const struct openvpn_ethhdr *)CBPTR(buf);
 
         /* Copy frametype and reverse source/destination for the response */
@@ -1673,6 +1650,7 @@ ipv6_send_icmp_unreachable(struct context *c, const struct buffer *buf, bool cli
         ASSERT(buf_write_prepend(outbuf, &ethhdr, sizeof(struct openvpn_ethhdr)));
     }
 #undef MAX_ICMPV6LEN
+    return true;
 }
 
 void
@@ -1697,11 +1675,6 @@ process_ip_header(struct context *c, unsigned int flags, struct buffer *buf,
     {
         flags &= ~PIPV4_EXTRACT_DHCP_ROUTER;
     }
-    if (!c->options.block_ipv6)
-    {
-        flags &= ~(PIPV6_ICMP_NOHOST_CLIENT | PIPV6_ICMP_NOHOST_SERVER);
-    }
-
     if (buf->len > 0)
     {
         struct buffer ipbuf = *buf;
@@ -1743,13 +1716,6 @@ process_ip_header(struct context *c, unsigned int flags, struct buffer *buf,
             if (flags & PIP_MSSFIX)
             {
                 mss_fixup_ipv6(&ipbuf, c->c2.frame.mss_fix);
-            }
-            if (!(flags & PIP_OUTGOING)
-                && (flags & (PIPV6_ICMP_NOHOST_CLIENT | PIPV6_ICMP_NOHOST_SERVER)))
-            {
-                ipv6_send_icmp_unreachable(c, buf, (bool)(flags & PIPV6_ICMP_NOHOST_CLIENT));
-                /* Drop the IPv6 packet */
-                buf->len = 0;
             }
         }
     }
