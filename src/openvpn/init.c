@@ -750,9 +750,12 @@ context_init_1(struct context *c)
 #if defined(ENABLE_PKCS11)
     if (c->first_time)
     {
-        int i;
         pkcs11_initialize(true, c->options.pkcs11_pin_cache_period);
-        for (i = 0; i < MAX_PARMS && c->options.pkcs11_providers[i] != NULL; i++)
+    }
+    pkcs11_set_pin_file(c->options.pkcs11_pin_file);
+    if (c->first_time)
+    {
+        for (int i = 0; i < MAX_PARMS && c->options.pkcs11_providers[i] != NULL; i++)
         {
             pkcs11_addProvider(
                 c->options.pkcs11_providers[i], c->options.pkcs11_protected_authentication[i],

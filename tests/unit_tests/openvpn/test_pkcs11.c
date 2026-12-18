@@ -134,6 +134,8 @@ static struct test_cert
 } certs[5];
 
 static bool pkcs11_id_management;
+static const char *expected_pin_file;
+static bool pin_requested;
 static char softhsm2_tokens_path[] = "softhsm2_tokens_XXXXXX";
 static char softhsm2_conf_path[] = "softhsm2_conf_XXXXXX";
 int num_certs;
@@ -169,6 +171,8 @@ get_user_pass_cr(struct user_pass *up, const char *auth_file, const char *prefix
     }
     else if (flags & GET_USER_PASS_PASSWORD_ONLY)
     {
+        assert_ptr_equal(auth_file, expected_pin_file);
+        pin_requested = true;
         snprintf(up->password, sizeof(up->password), "%s", PIN);
     }
     else
@@ -323,7 +327,10 @@ setup_pkcs11(void **state)
     /* set default propq as we do in ssl_openssl.c */
     EVP_set_default_properties(tls_libctx, "?provider!=ovpn.xkey");
 #endif
-    pkcs11_initialize(true, 60); /* protected auth enabled, pin-cache = 60s */
+    expected_pin_file = NULL;
+    pin_requested = false;
+    pkcs11_initialize(true, 60);
+    pkcs11_set_pin_file(NULL);
     pkcs11_addProvider(SOFTHSM2_MODULE_PATH, false, 0, false);
     return 0;
 }
@@ -463,6 +470,21 @@ test_tls_ctx_use_pkcs11(void **state)
     }
 }
 
+static void
+test_tls_ctx_use_pkcs11_pin_file(void **state)
+{
+    const char *files[] = { "first.pin", "second.pin", NULL };
+    for (size_t i = 0; i < SIZE(files); ++i)
+    {
+        expected_pin_file = files[i];
+        pin_requested = false;
+        pkcs11_set_pin_file(files[i]);
+        test_tls_ctx_use_pkcs11(state);
+        assert_true(pin_requested);
+        assert_true(pkcs11_logout());
+    }
+}
+
 /* same test as test_tls_ctx_use_pkcs11, with id selected via management i/f */
 static void
 test_tls_ctx_use_pkcs11__management(void **state)
@@ -478,6 +500,8 @@ main(void)
     const struct CMUnitTest tests[] = {
         cmocka_unit_test_setup_teardown(test_pkcs11_ids, setup_pkcs11, teardown_pkcs11),
         cmocka_unit_test_setup_teardown(test_tls_ctx_use_pkcs11, setup_pkcs11, teardown_pkcs11),
+        cmocka_unit_test_setup_teardown(test_tls_ctx_use_pkcs11_pin_file, setup_pkcs11,
+                                        teardown_pkcs11),
         cmocka_unit_test_setup_teardown(test_tls_ctx_use_pkcs11__management, setup_pkcs11,
                                         teardown_pkcs11),
     };

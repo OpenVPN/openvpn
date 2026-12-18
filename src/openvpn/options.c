@@ -697,6 +697,7 @@ static const char usage_message[] =
     "                                  cache until token is removed.\n"
     "--pkcs11-id-management          : Acquire identity from management interface.\n"
     "--pkcs11-id serialized-id 'id'  : Identity to use, get using standalone --show-pkcs11-ids\n"
+    "--pkcs11-pin file               : File containing the PIN for the PKCS#11 token.\n"
 #endif /* ENABLE_PKCS11 */
     "\n"
     "SSL Library information:\n"
@@ -2529,6 +2530,13 @@ options_postprocess_mutate_invariant(struct options *options)
     if (!options->pkcs11_providers[0] && (options->pkcs11_id || options->pkcs11_id_management))
     {
         options->pkcs11_providers[0] = DEFAULT_PKCS11_MODULE;
+    }
+#endif
+#ifdef ENABLE_PKCS11
+    if (!options->pkcs11_providers[0] && options->pkcs11_pin_file)
+    {
+        msg(M_WARN, "Option pkcs11-pin is ignored as no pkcs11-providers are specified");
+        options->pkcs11_pin_file = NULL;
     }
 #endif
 }
@@ -7711,6 +7719,11 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
     {
         VERIFY_PERMISSION(OPT_P_GENERAL);
         options->pkcs11_id_management = true;
+    }
+    else if (streq(p[0], "pkcs11-pin") && p[1] && !p[2])
+    {
+        VERIFY_PERMISSION(OPT_P_GENERAL);
+        options->pkcs11_pin_file = p[1];
     }
 #endif /* ifdef ENABLE_PKCS11 */
     else if (streq(p[0], "rmtun") && !p[1])

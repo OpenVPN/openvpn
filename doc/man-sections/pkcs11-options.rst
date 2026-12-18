@@ -83,3 +83,16 @@ PKCS#11 / SmartCard options
 
   ``--verb`` option can be used BEFORE this option to produce debugging
   information.
+
+--pkcs11-pin file
+  Read the PKCS#11 token PIN from the first line of ``file`` when the
+  token requests authentication. Omit this option to use the usual PIN
+  prompt. See also ``--pkcs11-pin-cache``.
+
+  The file contains the PIN in plain text. Restrict access to the OpenVPN
+  user (for example, mode 0600). The file must remain readable after any
+  privilege drop or chroot.
+
+  If the token rejects the file PIN and requests another attempt, OpenVPN
+  exits to avoid locking the token. Check the PIN before restarting.
+  Automatic service restarts can still exhaust the token's retry limit.
