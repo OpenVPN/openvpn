@@ -2832,7 +2832,7 @@ tuntap_options_postprocess_dns(struct options *o)
             {
                 tt->dns[tt->dns_len++] = ntohl(s->addr[i].in.a4.s_addr);
             }
-            else if (tt->dns6_len + 1 < N_DHCP_ADDR)
+            else if (s->addr[i].family == AF_INET6 && tt->dns6_len + 1 < N_DHCP_ADDR)
             {
                 tt->dns6[tt->dns6_len++] = s->addr[i].in.a6;
             }
