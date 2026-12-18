@@ -704,6 +704,7 @@ if (BUILD_TESTING)
         "test_buffer"
         "test_crypto"
         "test_dhcp"
+        "test_fragment"
         "test_mbuf"
         "test_misc"
         "test_ncp"
@@ -828,6 +829,13 @@ if (BUILD_TESTING)
 
     target_sources(test_buffer PRIVATE
         tests/unit_tests/openvpn/mock_get_random.c
+        )
+
+    target_sources(test_fragment PRIVATE
+        tests/unit_tests/openvpn/mock_get_random.c
+        src/openvpn/fragment.c
+        src/openvpn/interval.c
+        src/openvpn/otime.c
         )
 
     target_sources(test_crypto PRIVATE
