@@ -726,7 +726,8 @@ xkey_mdname(const char *name)
 
     int i = 0;
 
-    int nid = EVP_MD_get_type(EVP_get_digestbyname(name));
+    const EVP_MD *md = EVP_get_digestbyname(name);
+    int nid = md ? EVP_MD_get_type(md) : NID_undef;
 
     while (digest_names[i].name && nid != digest_names[i].nid)
     {
