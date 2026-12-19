@@ -2,6 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg/master/scripts/vcpkg.schema.json",
   "name": "openvpn",
   "version": "2.7",
+  "builtin-baseline": "aa51188912cc6622d21fef9663697914f94e2855",
   "dependencies": [
       {
         "name": "openssl",
