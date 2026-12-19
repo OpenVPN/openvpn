@@ -2551,6 +2551,14 @@ options_postprocess_verify(const struct options *o)
 
     dns_options_verify(M_FATAL, &o->dns_options);
 
+    if (o->handshake_window <= o->tls_timeout)
+    {
+        msg(M_WARN,
+            "WARNING: --hand-window (%d) is not larger than --tls-timeout (%d), "
+            "a single lost control packet will cause the handshake to fail",
+            o->handshake_window, o->tls_timeout);
+    }
+
     if (dco_enabled(o))
     {
         if (o->enable_c2c)

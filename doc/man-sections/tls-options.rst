@@ -211,7 +211,8 @@ certificates and keys: https://github.com/OpenVPN/easy-rsa
   seconds). If the handshake fails we will attempt to reset our connection
   with our peer and try again. Even in the event of handshake failure we
   will still use our expiring key for up to ``--tran-window`` seconds to
-  maintain continuity of transmission of tunnel data.
+  maintain continuity of transmission of tunnel data. Should be larger than
+  ``--tls-timeout``.
 
   The ``--hand-window`` parameter also controls the amount of time that
   the OpenVPN client repeats the pull request until it times out.
