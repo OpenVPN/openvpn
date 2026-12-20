@@ -627,6 +627,13 @@ struct tls_multi
      */
     struct link_socket_actual to_link_addr;
 
+    /**
+     * This typically holds outgoing packets from session or key state to
+     * avoid lifecycle issues when these are freed or moved before the
+     * packet is written to the link.
+     */
+    struct buffer to_link_buf;
+
     int n_sessions; /**< Number of sessions negotiated thus
                      *   far. */
     enum multi_status multi_state;
