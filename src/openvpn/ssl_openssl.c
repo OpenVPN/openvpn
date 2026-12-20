@@ -273,6 +273,13 @@ tls_ctx_set_options(struct tls_root_ctx *ctx, unsigned int ssl_flags)
 #ifdef SSL_OP_NO_RENEGOTIATION
     sslopt |= SSL_OP_NO_RENEGOTIATION;
 #endif
+    /* The control channel carries usernames, passwords, auth tokens and the
+     * key method 2 key material. Have OpenSSL clear its copy of the received
+     * plaintext after passing it on, and when the SSL object is freed, instead
+     * of leaving it in its record buffers. */
+#ifdef SSL_OP_CLEANSE_PLAINTEXT
+    sslopt |= SSL_OP_CLEANSE_PLAINTEXT;
+#endif
 
 #if defined(LIBRESSL_VERSION_NUMBER) && (defined(__GNUC__) || defined(__clang__))
 #pragma GCC diagnostic push
