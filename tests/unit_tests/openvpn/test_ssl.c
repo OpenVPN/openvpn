@@ -1045,6 +1045,43 @@ ssl_test_escape_rfc_2253_chars_in_subject(void **state)
     free_certificate(cert);
 }
 
+/* Cert with CN="line1\r\nline2".
+ *
+ * Generated with the same Python script as above, with
+ *
+ * name = "line1\r\nline2"
+ * distinguished_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
+ */
+static const char *cert_with_ctrl_chars =
+    "-----BEGIN CERTIFICATE-----\n"
+    "MIIBaTCB8aADAgECAhQ0J9I8m3Up5hVigcwCBnIGAJ/i/jAKBggqhkjOPQQDAjAX\n"
+    "MRUwEwYDVQQDDAxsaW5lMQ0KbGluZTIwHhcNMjYxMjE2MDMzMTQ4WhcNMzYxMjEz\n"
+    "MDMzMTQ4WjAXMRUwEwYDVQQDDAxsaW5lMQ0KbGluZTIwdjAQBgcqhkjOPQIBBgUr\n"
+    "gQQAIgNiAARL28LY3DUId2JniVjYBWjbi1ejAGiBKjJbqHrFFVFwS+mZh4JUa1Of\n"
+    "iZZBWyPylHo9TxdH1S64WnUENtf/Ju07GsVqJDEphRcMOjQxH0h6IwUyGi5X661F\n"
+    "NZLS52RAM8MwCgYIKoZIzj0EAwIDZwAwZAIwYx+HZl9dbrr/x7YQe9knb2fui8FI\n"
+    "J/Apshzq0iQfNi3avCPGaRPMkDLfOrpyvvuNAjAryeE1VObHceLXjXf7PiGLHJOk\n"
+    "uJPBD+qjU+vkhHFHAkaQE81hZJrVTYC/Fvqumtk=\n"
+    "-----END CERTIFICATE-----\n";
+
+void
+ssl_test_escape_ctrl_chars_in_subject(void **state)
+{
+    openvpn_x509_cert_t *cert = get_certificate(cert_with_ctrl_chars);
+    struct gc_arena gc = gc_new();
+
+    char *subject = x509_get_subject(cert, &gc);
+    assert_non_null(subject);
+
+    /* The subject ends up in the log and on the management interface, so a
+     * CR or LF from the peer's certificate must not reach them unescaped.
+     * OpenSSL and Mbed TLS both escape control characters as \XX. */
+    assert_string_equal(subject, "CN=line1\\0D\\0Aline2");
+
+    gc_free(&gc);
+    free_certificate(cert);
+}
+
 void
 ssl_test_extract_peer_info(void **state)
 {
@@ -1135,6 +1172,7 @@ main(void)
         cmocka_unit_test(ssl_test_extract_last_matching_field),
         cmocka_unit_test(ssl_test_reject_null_in_cert_subject),
         cmocka_unit_test(ssl_test_escape_rfc_2253_chars_in_subject),
+        cmocka_unit_test(ssl_test_escape_ctrl_chars_in_subject),
         cmocka_unit_test(ssl_test_extract_peer_info),
         cmocka_unit_test(test_acc_parse_client_messages),
         cmocka_unit_test(test_parse_acc_parameters),
