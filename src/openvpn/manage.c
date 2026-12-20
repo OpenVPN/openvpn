@@ -2352,6 +2352,13 @@ man_process_command(struct management *man, const char *line)
         {
             man_dispatch_command(man, so, (const char **)parms);
         }
+
+        /* Commands such as "password" carry secrets; clear the copies
+         * parse_line() made before gc_free() releases them. */
+        for (int i = 0; i < MAX_PARMS && parms[i]; ++i)
+        {
+            secure_memzero(parms[i], strlen(parms[i]));
+        }
     }
 
     CLEAR(parms);
@@ -2606,6 +2613,8 @@ man_read(struct management *man)
             man_reset_client_socket(man, false);
         }
     }
+    /* buf may hold a password command */
+    secure_memzero(buf, sizeof(buf));
     return len;
 }
 
