@@ -169,10 +169,14 @@ tls_wrap_control(struct tls_wrap_ctx *ctx, uint8_t header, struct buffer *buf,
 }
 
 void
-write_control_auth(struct tls_session *session, struct key_state *ks, struct buffer *buf,
-                   struct link_socket_actual **to_link_addr, int opcode, int max_ack,
-                   bool prepend_ack)
+write_control_auth(struct tls_session *session, struct key_state *ks, const struct buffer *payload,
+                   struct buffer *out, struct link_socket_actual **to_link_addr, int opcode,
+                   int max_ack, bool prepend_ack)
 {
+    /* Work on a copy so that tls_wrap_control can point it at another
+     * buffer without modifying the caller's buffer */
+    struct buffer buf = *payload;
+
     ASSERT(ks->key_id >= 0 && ks->key_id <= P_KEY_ID_MASK);
     /* this writes the message id and ACK array, which only these opcodes have */
     ASSERT(opcode_is_reliable_control(opcode));
@@ -188,13 +192,19 @@ write_control_auth(struct tls_session *session, struct key_state *ks, struct buf
     }
 
     ASSERT(link_socket_actual_defined(&ks->remote_addr));
-    ASSERT(reliable_ack_write(ks->rec_ack, ks->lru_acks, buf, &ks->session_id_remote, max_ack,
+    ASSERT(reliable_ack_write(ks->rec_ack, ks->lru_acks, &buf, &ks->session_id_remote, max_ack,
                               prepend_ack));
 
     msg(D_TLS_DEBUG, "%s(): %s", __func__, packet_opcode_name(opcode));
 
-    tls_wrap_control(tls_session_get_tls_wrap(session, ks->key_id), header, buf,
+    tls_wrap_control(tls_session_get_tls_wrap(session, ks->key_id), header, &buf,
                      &session->session_id);
+
+    /* buf points to memory owned by ks or session (the payload
+     * buffer or the tls_wrap work buffer).  Either can be freed before
+     * the packet is written to the link, so copy the packet to out. */
+    ASSERT(buf_init(out, buf.offset));
+    ASSERT(buf_copy(out, &buf));
 
     *to_link_addr = &ks->remote_addr;
 }
