@@ -482,6 +482,20 @@ dco_check_option(msglvl_t msglevel, const struct options *o)
     }
 #endif
 
+    /* these rewrite or answer packets in userspace, which never sees the
+     * data packets when ovpn-dco is in use */
+    if (o->client_nat)
+    {
+        msg(msglevel, "Note: --client-nat disables data channel offload.");
+        return false;
+    }
+
+    if (o->block_ipv6)
+    {
+        msg(msglevel, "Note: --block-ipv6 disables data channel offload.");
+        return false;
+    }
+
     struct gc_arena gc = gc_new();
     char *tmp_ciphers = string_alloc(o->ncp_ciphers, &gc);
     const char *token;
@@ -523,6 +537,23 @@ dco_check_pull_options(msglvl_t msglevel, const struct options *o)
                       "format required for data channel offload");
         return false;
     }
+
+    /* see dco_check_option(): when these are pushed, the connection is
+     * already set up for offload, so we can only refuse them */
+    if (o->client_nat)
+    {
+        msg(msglevel, "OPTIONS IMPORT: Server pushed --client-nat, which is not "
+                      "supported with data channel offload");
+        return false;
+    }
+
+    if (o->block_ipv6)
+    {
+        msg(msglevel, "OPTIONS IMPORT: Server pushed --block-ipv6, which is not "
+                      "supported with data channel offload");
+        return false;
+    }
+
     return true;
 }
 
