@@ -446,6 +446,12 @@ dco_check_startup_option(msglvl_t msglevel, const struct options *o)
         return false;
     }
 
+    if (o->client_nat)
+    {
+        msg(msglevel, "Note: --client-nat disables data channel offload.");
+        return false;
+    }
+
     /* now that all options have been confirmed to be supported, check
      * if DCO is truly available on the system
      */
@@ -517,6 +523,12 @@ dco_check_option(msglvl_t msglevel, const struct options *o)
 bool
 dco_check_pull_options(msglvl_t msglevel, const struct options *o)
 {
+    if (o->client_nat)
+    {
+        msg(msglevel, "OPTIONS IMPORT: --client-nat is not supported "
+                      "with data channel offload");
+        return false;
+    }
     if (!o->use_peer_id)
     {
         msg(msglevel, "OPTIONS IMPORT: Server did not request DATA_V2 packet "
