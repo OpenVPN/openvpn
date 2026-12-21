@@ -104,6 +104,7 @@ struct reliable_entry
 struct reliable
 {
     int size;
+    size_t buf_size;
     interval_t initial_timeout;
     packet_id_type packet_id; /**< Packet ID for the next packet to be sent out. */
     int offset;               /**< Offset of the bufs in the reliable_entry array */
