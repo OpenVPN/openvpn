@@ -680,6 +680,10 @@ encrypt_sign(struct context *c, bool comp_frag)
         /* Compress the packet. */
         if (c->c2.comp_context)
         {
+            if (!buf_defined(&b->compress_buf))
+            {
+                b->compress_buf = alloc_buf(BUF_SIZE(&c->c2.frame));
+            }
             (*c->c2.comp_context->alg.compress)(&c->c2.buf, b->compress_buf, c->c2.comp_context,
                                                 &c->c2.frame);
         }
@@ -1164,6 +1168,10 @@ process_incoming_link_part2(struct context *c, struct link_socket_info *lsi,
         /* decompress the incoming packet */
         if (c->c2.comp_context)
         {
+            if (!buf_defined(&c->c2.buffers->decompress_buf))
+            {
+                c->c2.buffers->decompress_buf = alloc_buf(BUF_SIZE(&c->c2.frame));
+            }
             (*c->c2.comp_context->alg.decompress)(&c->c2.buf, c->c2.buffers->decompress_buf,
                                                   c->c2.comp_context, &c->c2.frame);
         }
