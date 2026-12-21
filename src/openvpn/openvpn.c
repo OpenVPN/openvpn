@@ -32,6 +32,7 @@
 #include "win32.h"
 #include "options_show.h"
 #include "platform.h"
+#include "pkcs11.h"
 
 #include "memdbg.h"
 
@@ -121,6 +122,13 @@ init_early(struct context *c)
 static void
 uninit_early(struct context *c)
 {
+#ifdef ENABLE_PKCS11
+    if (c->options.pkcs11_pin_file)
+    {
+        pkcs11_set_pin_file(NULL, NULL);
+        pkcs11_logout();
+    }
+#endif
     for (int j = 1; j < MAX_PARMS && c->options.providers.providers[j]; j++)
     {
         crypto_unload_provider(c->options.providers.names[j], c->options.providers.providers[j]);

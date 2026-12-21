@@ -72,6 +72,10 @@
 #include "memdbg.h"
 #include "options_util.h"
 
+#if defined(TARGET_LINUX) && defined(HAVE_XKEY_PROVIDER)
+#define ENABLE_PKCS11_PIN_FILE
+#endif
+
 const char title_string[] = PACKAGE_STRING
 #ifdef CONFIGURE_GIT_REVISION
     " [git:" CONFIGURE_GIT_REVISION CONFIGURE_GIT_FLAGS "]"
@@ -697,6 +701,10 @@ static const char usage_message[] =
     "                                  cache until token is removed.\n"
     "--pkcs11-id-management          : Acquire identity from management interface.\n"
     "--pkcs11-id serialized-id 'id'  : Identity to use, get using standalone --show-pkcs11-ids\n"
+#ifdef ENABLE_PKCS11_PIN_FILE
+    "--pkcs11-pin file               : Read the token PIN from file.\n"
+    "--pkcs11-pin-lock file          : Optional persistent lock for automatic PIN attempts.\n"
+#endif
 #endif /* ENABLE_PKCS11 */
     "\n"
     "SSL Library information:\n"
@@ -2529,6 +2537,26 @@ options_postprocess_mutate_invariant(struct options *options)
     if (!options->pkcs11_providers[0] && (options->pkcs11_id || options->pkcs11_id_management))
     {
         options->pkcs11_providers[0] = DEFAULT_PKCS11_MODULE;
+    }
+#endif
+#ifdef ENABLE_PKCS11
+    bool file_pin = options->pkcs11_pin_file && !streq(options->pkcs11_pin_file, "stdin");
+    if (options->pkcs11_pin_lock && (!file_pin || !options->pkcs11_providers[0]))
+    {
+        msg(M_USAGE, "--pkcs11-pin-lock requires a PKCS#11 provider and --pkcs11-pin file");
+    }
+    if (file_pin && !options->pkcs11_providers[0])
+    {
+        msg(M_USAGE, "--pkcs11-pin requires a PKCS#11 provider");
+    }
+    if (file_pin && options->daemon && !options->cd_dir && options->pkcs11_pin_file[0] != '/')
+    {
+        msg(M_USAGE, "--pkcs11-pin requires an absolute path when using --daemon without --cd");
+    }
+    if (file_pin && !options->pkcs11_pin_lock)
+    {
+        msg(M_WARN, "WARNING: Without --pkcs11-pin-lock, concurrent clients or automatic "
+                    "restarts can exhaust the token's PIN retry limit.");
     }
 #endif
 }
@@ -7720,6 +7748,23 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
         VERIFY_PERMISSION(OPT_P_GENERAL);
         options->pkcs11_id_management = true;
     }
+#ifdef ENABLE_PKCS11_PIN_FILE
+    else if (streq(p[0], "pkcs11-pin") && p[1] && !p[2])
+    {
+        VERIFY_PERMISSION(OPT_P_GENERAL);
+        options->pkcs11_pin_file = p[1];
+    }
+    else if (streq(p[0], "pkcs11-pin-lock") && p[1] && !p[2])
+    {
+        VERIFY_PERMISSION(OPT_P_GENERAL);
+        if (p[1][0] != '/' || p[1][strlen(p[1]) - 1] == '/')
+        {
+            msg(msglevel, "--pkcs11-pin-lock requires an absolute file path");
+            goto err;
+        }
+        options->pkcs11_pin_lock = p[1];
+    }
+#endif
 #endif /* ifdef ENABLE_PKCS11 */
     else if (streq(p[0], "rmtun") && !p[1])
     {
