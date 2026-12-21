@@ -42,6 +42,7 @@
 #include "siphash_openssl.h"
 
 #include "mss.h"
+#include "mock_msg.h"
 #include "test_common.h"
 
 
@@ -143,6 +144,64 @@ crypto_translate_cipher_names(void **state)
     test_cipher_names("AES-128-CBC", NULL);
     test_cipher_names("CAMELLIA-128-CFB128", "CAMELLIA-128-CFB");
     test_cipher_names("id-aes256-GCM", "AES-256-GCM");
+}
+
+static void
+crypto_test_key2_print(void **state)
+{
+    struct key2 key2 = { .n = 2 };
+    memset(key2.keys[0].cipher, 0x11, sizeof(key2.keys[0].cipher));
+    memset(key2.keys[0].hmac, 0x22, sizeof(key2.keys[0].hmac));
+    memset(key2.keys[1].cipher, 0x33, sizeof(key2.keys[1].cipher));
+    memset(key2.keys[1].hmac, 0x44, sizeof(key2.keys[1].hmac));
+
+    msglvl_t saved_level = mock_get_debug_level();
+    mock_set_debug_level(D_SHOW_KEY_SOURCE);
+
+    struct key_type kt;
+
+    /* cipher "none" with valid HMAC must not dereference a NULL cipher */
+    CLEAR(mock_msg_buf);
+    init_key_type(&kt, "none", "SHA256", false);
+    key2_print(&key2, &kt, "Master Encrypt", "Master Decrypt");
+#ifndef ENABLE_SMALL
+    assert_string_equal(mock_msg_buf,
+                        "Master Decrypt (hmac, SHA256, 256 bits): "
+                        "44444444 44444444 44444444 44444444 "
+                        "44444444 44444444 44444444 44444444");
+#endif
+
+    /* cipher "none" and auth "none" should log neither key */
+    CLEAR(mock_msg_buf);
+    init_key_type(&kt, "none", "none", false);
+    key2_print(&key2, &kt, "Master Encrypt", "Master Decrypt");
+#ifndef ENABLE_SMALL
+    assert_string_equal(mock_msg_buf, "");
+#endif
+
+    /* AEAD cipher clears digest to "none"; only the cipher key is logged */
+    CLEAR(mock_msg_buf);
+    init_key_type(&kt, "AES-256-GCM", "SHA256", false);
+    key2_print(&key2, &kt, "Master Encrypt", "Master Decrypt");
+#ifndef ENABLE_SMALL
+    assert_string_equal(mock_msg_buf,
+                        "Master Decrypt (cipher, AES-256-GCM, 256 bits): "
+                        "33333333 33333333 33333333 33333333 "
+                        "33333333 33333333 33333333 33333333");
+#endif
+
+    /* CBC cipher with HMAC logs both; last message is the decrypt HMAC */
+    CLEAR(mock_msg_buf);
+    init_key_type(&kt, "AES-128-CBC", "SHA256", false);
+    key2_print(&key2, &kt, "Master Encrypt", "Master Decrypt");
+#ifndef ENABLE_SMALL
+    assert_string_equal(mock_msg_buf,
+                        "Master Decrypt (hmac, SHA256, 256 bits): "
+                        "44444444 44444444 44444444 44444444 "
+                        "44444444 44444444 44444444 44444444");
+#endif
+
+    mock_set_debug_level(saved_level);
 }
 
 
@@ -979,6 +1038,7 @@ main(void)
     const struct CMUnitTest tests[] = {
         cmocka_unit_test(crypto_pem_encode_decode_loopback),
         cmocka_unit_test(crypto_translate_cipher_names),
+        cmocka_unit_test(crypto_test_key2_print),
         cmocka_unit_test(crypto_test_tls_prf),
         cmocka_unit_test(crypto_test_hmac),
         cmocka_unit_test(test_occ_mtu_calculation),
