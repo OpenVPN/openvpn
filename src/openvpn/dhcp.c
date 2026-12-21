@@ -288,6 +288,9 @@ write_dhcp_str(struct buffer *buf, const uint8_t type, const char *str, bool *er
     buf_write(buf, str, len);
 }
 
+/** Maximum length of a single domain label, see RFC 1035 section 2.3.4 */
+#define DNS_MAX_LABEL_LEN 63
+
 /*
  * RFC3397 states that multiple searchdomains are encoded as follows:
  *  - at start the length of the entire option is given
@@ -326,8 +329,18 @@ write_dhcp_search_str(struct buffer *buf, const uint8_t type, const char *const 
         {
             if (*ptr == '.' || *ptr == '\0')
             {
-                /* cast is protected by sizeof(tmp_buf) */
-                tmp_buf[label_length_pos] = (char)(len - label_length_pos - 1);
+                /* A label length byte only holds 1 to 63: the two high bits
+                 * are reserved to mark a compression pointer */
+                size_t label_len = len - label_length_pos - 1;
+                if (label_len > DNS_MAX_LABEL_LEN)
+                {
+                    *error = true;
+                    msg(M_WARN,
+                        "write_dhcp_search_str: domain label of %zu bytes exceeds the maximum of %d",
+                        label_len, DNS_MAX_LABEL_LEN);
+                    return;
+                }
+                tmp_buf[label_length_pos] = (char)label_len;
                 label_length_pos = len;
                 if (*ptr == '\0')
                 {
