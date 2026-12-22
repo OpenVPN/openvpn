@@ -1485,3 +1485,324 @@ gc_free(struct gc_arena *a)
         x_gc_freespecial(a);
     }
 }
+
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wsign-conversion"
+#endif
+
+bool
+buf_safe_bidir(const struct buffer *buf, int len)
+{
+    if (buf_valid(buf) && buf_size_valid_signed(len))
+    {
+        int newlen = buf->len + len;
+        return newlen >= 0 && buf->offset + newlen <= buf->capacity;
+    }
+    else
+    {
+        return false;
+    }
+}
+
+size_t
+buf_forward_capacity(const struct buffer *buf)
+{
+    if (buf_valid(buf))
+    {
+        int ret = buf->capacity - (buf->offset + buf->len);
+        if (ret < 0)
+        {
+            ret = 0;
+        }
+        return (size_t)ret;
+    }
+    else
+    {
+        return 0;
+    }
+}
+
+size_t
+buf_forward_capacity_total(const struct buffer *buf)
+{
+    if (buf_valid(buf))
+    {
+        int ret = buf->capacity - buf->offset;
+        if (ret < 0)
+        {
+            ret = 0;
+        }
+        return (size_t)ret;
+    }
+    else
+    {
+        return 0;
+    }
+}
+
+bool
+buf_inc_len(struct buffer *buf, int inc)
+{
+    if (!buf_safe_bidir(buf, inc))
+    {
+        return false;
+    }
+    buf->len += inc;
+    return true;
+}
+
+uint8_t *
+buf_prepend(struct buffer *buf, ssize_t size)
+{
+    if (!buf_valid(buf) || size < 0 || size > buf->offset)
+    {
+        return NULL;
+    }
+    buf->offset -= (int)size;
+    buf->len += (int)size;
+    return BPTR(buf);
+}
+
+bool
+buf_advance(struct buffer *buf, ssize_t size)
+{
+    if (!buf_valid(buf) || size < 0 || buf->len < size)
+    {
+        return false;
+    }
+    buf->offset += (int)size;
+    buf->len -= (int)size;
+    return true;
+}
+
+uint8_t *
+buf_write_alloc(struct buffer *buf, size_t size)
+{
+    uint8_t *ret;
+    if (!buf_safe(buf, size))
+    {
+        return NULL;
+    }
+    ret = BPTR(buf) + buf->len;
+    buf->len += (int)size;
+    return ret;
+}
+
+uint8_t *
+buf_read_alloc(struct buffer *buf, int size)
+{
+    uint8_t *ret;
+    if (size < 0 || buf->len < size)
+    {
+        return NULL;
+    }
+    ret = BPTR(buf);
+    buf->offset += size;
+    buf->len -= size;
+    return ret;
+}
+
+bool
+buf_write(struct buffer *dest, const void *src, size_t size)
+{
+    uint8_t *cp = buf_write_alloc(dest, size);
+    if (!cp)
+    {
+        return false;
+    }
+    memcpy(cp, src, size);
+    return true;
+}
+
+bool
+buf_write_prepend(struct buffer *dest, const void *src, int size)
+{
+    uint8_t *cp = buf_prepend(dest, size);
+    if (!cp)
+    {
+        return false;
+    }
+    memcpy(cp, src, size);
+    return true;
+}
+
+bool
+buf_write_u8(struct buffer *dest, uint8_t data)
+{
+    return buf_write(dest, &data, sizeof(uint8_t));
+}
+
+bool
+buf_write_u16(struct buffer *dest, uint16_t data)
+{
+    uint16_t u16 = htons(data);
+    return buf_write(dest, &u16, sizeof(uint16_t));
+}
+
+bool
+buf_write_u32(struct buffer *dest, uint32_t data)
+{
+    uint32_t u32 = htonl(data);
+    return buf_write(dest, &u32, sizeof(uint32_t));
+}
+
+bool
+buf_write_u64(struct buffer *dest, uint64_t data)
+{
+    uint64_t u64 = htonll(data);
+    return buf_write(dest, &u64, sizeof(uint64_t));
+}
+
+bool
+buf_copy_n(struct buffer *dest, struct buffer *src, int n)
+{
+    const uint8_t *cp = buf_read_alloc(src, n);
+    if (!cp)
+    {
+        return false;
+    }
+    return buf_write(dest, cp, n);
+}
+
+bool
+buf_copy_range(struct buffer *dest, int dest_index, const struct buffer *src, int src_index,
+               int src_len)
+{
+    if (src_index < 0 || src_len < 0 || src_index + src_len > src->len || dest_index < 0
+        || dest->offset + dest_index + src_len > dest->capacity)
+    {
+        return false;
+    }
+    memcpy(dest->data + dest->offset + dest_index, src->data + src->offset + src_index, src_len);
+    if (dest_index + src_len > dest->len)
+    {
+        dest->len = dest_index + src_len;
+    }
+    return true;
+}
+
+bool
+buf_copy_excess(struct buffer *dest, struct buffer *src, int len)
+{
+    if (len < 0)
+    {
+        return false;
+    }
+    if (src->len > len)
+    {
+        struct buffer b = *src;
+        src->len = len;
+        if (!buf_advance(&b, len))
+        {
+            return false;
+        }
+        return buf_copy(dest, &b);
+    }
+    else
+    {
+        return true;
+    }
+}
+
+bool
+buf_read(struct buffer *src, void *dest, int size)
+{
+    const uint8_t *cp = buf_read_alloc(src, size);
+    if (!cp)
+    {
+        return false;
+    }
+    memcpy(dest, cp, size);
+    return true;
+}
+
+int
+buf_read_u8(struct buffer *buf)
+{
+    int ret = buf_peek_u8(buf);
+    if (ret >= 0)
+    {
+        buf_advance(buf, 1);
+    }
+    return ret;
+}
+
+int
+buf_read_u16(struct buffer *buf)
+{
+    uint16_t ret;
+    if (!buf_read(buf, &ret, sizeof(uint16_t)))
+    {
+        return -1;
+    }
+    return ntohs(ret);
+}
+
+uint32_t
+buf_read_u32(struct buffer *buf, bool *good)
+{
+    uint32_t ret;
+    if (!buf_read(buf, &ret, sizeof(uint32_t)))
+    {
+        if (good)
+        {
+            *good = false;
+        }
+        return 0;
+    }
+    else
+    {
+        if (good)
+        {
+            *good = true;
+        }
+        return ntohl(ret);
+    }
+}
+
+uint64_t
+buf_read_u64(struct buffer *buf, bool *good)
+{
+    uint64_t ret;
+    if (!buf_read(buf, &ret, sizeof(uint64_t)))
+    {
+        if (good)
+        {
+            *good = false;
+        }
+        return 0;
+    }
+    else
+    {
+        if (good)
+        {
+            *good = true;
+        }
+        return ntohll(ret);
+    }
+}
+
+bool
+buf_string_match(const struct buffer *src, const void *match, int size)
+{
+    if (size != src->len)
+    {
+        return false;
+    }
+    return memcmp(CBPTR(src), match, size) == 0;
+}
+
+bool
+buf_string_match_head(const struct buffer *src, const void *match, int size)
+{
+    if (size < 0 || size > src->len)
+    {
+        return false;
+    }
+    return memcmp(CBPTR(src), match, size) == 0;
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif

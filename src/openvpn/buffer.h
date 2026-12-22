@@ -994,19 +994,7 @@ buf_safe(const struct buffer *buf, size_t len)
  * @return true if the resulting length would remain non-negative and within
  *         the allocated capacity.
  */
-static inline bool
-buf_safe_bidir(const struct buffer *buf, int len)
-{
-    if (buf_valid(buf) && buf_size_valid_signed(len))
-    {
-        int newlen = buf->len + len;
-        return newlen >= 0 && buf->offset + newlen <= buf->capacity;
-    }
-    else
-    {
-        return false;
-    }
-}
+bool buf_safe_bidir(const struct buffer *buf, int len);
 
 /**
  * Return the number of bytes that can still be appended to the buffer.
@@ -1019,23 +1007,7 @@ buf_safe_bidir(const struct buffer *buf, int len)
  * @return Number of bytes available for appending, or 0 if \c buf is
  *         invalid.
  */
-static inline size_t
-buf_forward_capacity(const struct buffer *buf)
-{
-    if (buf_valid(buf))
-    {
-        int ret = buf->capacity - (buf->offset + buf->len);
-        if (ret < 0)
-        {
-            ret = 0;
-        }
-        return (size_t)ret;
-    }
-    else
-    {
-        return 0;
-    }
-}
+size_t buf_forward_capacity(const struct buffer *buf);
 
 /**
  * Return the total number of bytes available from the current offset to the
@@ -1048,23 +1020,7 @@ buf_forward_capacity(const struct buffer *buf)
  *
  * @return Capacity minus offset, or 0 if \c buf is invalid.
  */
-static inline size_t
-buf_forward_capacity_total(const struct buffer *buf)
-{
-    if (buf_valid(buf))
-    {
-        int ret = buf->capacity - buf->offset;
-        if (ret < 0)
-        {
-            ret = 0;
-        }
-        return (size_t)ret;
-    }
-    else
-    {
-        return 0;
-    }
-}
+size_t buf_forward_capacity_total(const struct buffer *buf);
 
 /**
  * Return the number of bytes available for prepending to the buffer.
@@ -1100,16 +1056,7 @@ buf_reverse_capacity(const struct buffer *buf)
  *
  * @return true on success, false if the adjustment would violate bounds.
  */
-static inline bool
-buf_inc_len(struct buffer *buf, int inc)
-{
-    if (!buf_safe_bidir(buf, inc))
-    {
-        return false;
-    }
-    buf->len += inc;
-    return true;
-}
+bool buf_inc_len(struct buffer *buf, int inc);
 
 /**
  * Make space at the front of a buffer for prepending data.
@@ -1123,17 +1070,7 @@ buf_inc_len(struct buffer *buf, int inc)
  * @return Pointer to the newly reserved space (new content start), or NULL
  *         if \c buf is invalid or there is insufficient prepend capacity.
  */
-static inline uint8_t *
-buf_prepend(struct buffer *buf, ssize_t size)
-{
-    if (!buf_valid(buf) || size < 0 || size > buf->offset)
-    {
-        return NULL;
-    }
-    buf->offset -= (int)size;
-    buf->len += (int)size;
-    return BPTR(buf);
-}
+uint8_t * buf_prepend(struct buffer *buf, ssize_t size);
 
 /**
  * Advance the content start of a buffer, consuming bytes from the front.
@@ -1146,17 +1083,7 @@ buf_prepend(struct buffer *buf, ssize_t size)
  * @return true on success, false if \c buf is invalid or \c size exceeds
  *         the current length.
  */
-static inline bool
-buf_advance(struct buffer *buf, ssize_t size)
-{
-    if (!buf_valid(buf) || size < 0 || buf->len < size)
-    {
-        return false;
-    }
-    buf->offset += (int)size;
-    buf->len -= (int)size;
-    return true;
-}
+bool buf_advance(struct buffer *buf, ssize_t size);
 
 /**
  * Reserve space at the end of a buffer for writing.
@@ -1170,18 +1097,7 @@ buf_advance(struct buffer *buf, ssize_t size)
  * @return Pointer to the start of the reserved space, or NULL if there is
  *         insufficient capacity.
  */
-static inline uint8_t *
-buf_write_alloc(struct buffer *buf, size_t size)
-{
-    uint8_t *ret;
-    if (!buf_safe(buf, size))
-    {
-        return NULL;
-    }
-    ret = BPTR(buf) + buf->len;
-    buf->len += (int)size;
-    return ret;
-}
+uint8_t * buf_write_alloc(struct buffer *buf, size_t size);
 
 /**
  * Consume bytes from the front of a buffer for reading.
@@ -1195,19 +1111,7 @@ buf_write_alloc(struct buffer *buf, size_t size)
  * @return Pointer to the start of the consumed region, or NULL if \c size
  *         is negative or exceeds the current length.
  */
-static inline uint8_t *
-buf_read_alloc(struct buffer *buf, int size)
-{
-    uint8_t *ret;
-    if (size < 0 || buf->len < size)
-    {
-        return NULL;
-    }
-    ret = BPTR(buf);
-    buf->offset += size;
-    buf->len -= size;
-    return ret;
-}
+uint8_t * buf_read_alloc(struct buffer *buf, int size);
 
 /**
  * Append data to a buffer.
@@ -1220,17 +1124,7 @@ buf_read_alloc(struct buffer *buf, int size)
  *
  * @return true on success, false if there is insufficient capacity.
  */
-static inline bool
-buf_write(struct buffer *dest, const void *src, size_t size)
-{
-    uint8_t *cp = buf_write_alloc(dest, size);
-    if (!cp)
-    {
-        return false;
-    }
-    memcpy(cp, src, size);
-    return true;
-}
+bool buf_write(struct buffer *dest, const void *src, size_t size);
 
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic push
@@ -1249,17 +1143,7 @@ buf_write(struct buffer *dest, const void *src, size_t size)
  *
  * @return true on success, false if there is insufficient prepend capacity.
  */
-static inline bool
-buf_write_prepend(struct buffer *dest, const void *src, int size)
-{
-    uint8_t *cp = buf_prepend(dest, size);
-    if (!cp)
-    {
-        return false;
-    }
-    memcpy(cp, src, size);
-    return true;
-}
+bool buf_write_prepend(struct buffer *dest, const void *src, int size);
 
 /**
  * Append a uint8_t to a buffer.
@@ -1269,11 +1153,7 @@ buf_write_prepend(struct buffer *dest, const void *src, int size)
  *
  * @return true on success, false if there is insufficient capacity.
  */
-static inline bool
-buf_write_u8(struct buffer *dest, uint8_t data)
-{
-    return buf_write(dest, &data, sizeof(uint8_t));
-}
+bool buf_write_u8(struct buffer *dest, uint8_t data);
 
 /**
  * Append a uint16_t to a buffer in network byte order.
@@ -1283,12 +1163,7 @@ buf_write_u8(struct buffer *dest, uint8_t data)
  *
  * @return true on success, false if there is insufficient capacity.
  */
-static inline bool
-buf_write_u16(struct buffer *dest, uint16_t data)
-{
-    uint16_t u16 = htons(data);
-    return buf_write(dest, &u16, sizeof(uint16_t));
-}
+bool buf_write_u16(struct buffer *dest, uint16_t data);
 
 /**
  * Append a uint32_t to a buffer in network byte order.
@@ -1298,12 +1173,7 @@ buf_write_u16(struct buffer *dest, uint16_t data)
  *
  * @return true on success, false if there is insufficient capacity.
  */
-static inline bool
-buf_write_u32(struct buffer *dest, uint32_t data)
-{
-    uint32_t u32 = htonl(data);
-    return buf_write(dest, &u32, sizeof(uint32_t));
-}
+bool buf_write_u32(struct buffer *dest, uint32_t data);
 
 /**
  * Append a uint64_t to a buffer in network byte order.
@@ -1313,12 +1183,7 @@ buf_write_u32(struct buffer *dest, uint32_t data)
  *
  * @return true on success, false if there is insufficient capacity.
  */
-static inline bool
-buf_write_u64(struct buffer *dest, uint64_t data)
-{
-    uint64_t u64 = htonll(data);
-    return buf_write(dest, &u64, sizeof(uint64_t));
-}
+bool buf_write_u64(struct buffer *dest, uint64_t data);
 
 /**
  * Copy the content of one buffer to the end of another.
@@ -1346,16 +1211,7 @@ buf_copy(struct buffer *dest, const struct buffer *src)
  * @return true on success, false if \c src has fewer than \c n bytes or
  *         \c dest has insufficient capacity.
  */
-static inline bool
-buf_copy_n(struct buffer *dest, struct buffer *src, int n)
-{
-    const uint8_t *cp = buf_read_alloc(src, n);
-    if (!cp)
-    {
-        return false;
-    }
-    return buf_write(dest, cp, n);
-}
+bool buf_copy_n(struct buffer *dest, struct buffer *src, int n);
 
 /**
  * Copy a range of bytes from one buffer into a specific position in another.
@@ -1373,22 +1229,7 @@ buf_copy_n(struct buffer *dest, struct buffer *src, int n)
  *
  * @return true on success, false if any index or length is out of range.
  */
-static inline bool
-buf_copy_range(struct buffer *dest, int dest_index, const struct buffer *src, int src_index,
-               int src_len)
-{
-    if (src_index < 0 || src_len < 0 || src_index + src_len > src->len || dest_index < 0
-        || dest->offset + dest_index + src_len > dest->capacity)
-    {
-        return false;
-    }
-    memcpy(dest->data + dest->offset + dest_index, src->data + src->offset + src_index, src_len);
-    if (dest_index + src_len > dest->len)
-    {
-        dest->len = dest_index + src_len;
-    }
-    return true;
-}
+bool buf_copy_range(struct buffer *dest, int dest_index, const struct buffer *src, int src_index, int src_len);
 
 /**
  * Truncate \c src to \c len bytes and copy any excess to \c dest.
@@ -1403,28 +1244,7 @@ buf_copy_range(struct buffer *dest, int dest_index, const struct buffer *src, in
  *
  * @return true on success, false if \c len is negative or copying fails.
  */
-static inline bool
-buf_copy_excess(struct buffer *dest, struct buffer *src, int len)
-{
-    if (len < 0)
-    {
-        return false;
-    }
-    if (src->len > len)
-    {
-        struct buffer b = *src;
-        src->len = len;
-        if (!buf_advance(&b, len))
-        {
-            return false;
-        }
-        return buf_copy(dest, &b);
-    }
-    else
-    {
-        return true;
-    }
-}
+bool buf_copy_excess(struct buffer *dest, struct buffer *src, int len);
 
 /**
  * Read bytes from the front of a buffer into a caller-supplied destination.
@@ -1437,17 +1257,7 @@ buf_copy_excess(struct buffer *dest, struct buffer *src, int len)
  *
  * @return true on success, false if \c src has fewer than \c size bytes.
  */
-static inline bool
-buf_read(struct buffer *src, void *dest, int size)
-{
-    const uint8_t *cp = buf_read_alloc(src, size);
-    if (!cp)
-    {
-        return false;
-    }
-    memcpy(dest, cp, size);
-    return true;
-}
+bool buf_read(struct buffer *src, void *dest, int size);
 
 /**
  * Return the first byte of the buffer without consuming it.
@@ -1476,16 +1286,7 @@ buf_peek_u8(const struct buffer *buf)
  *
  * @return The byte value (0–255), or -1 if the buffer is empty.
  */
-static inline int
-buf_read_u8(struct buffer *buf)
-{
-    int ret = buf_peek_u8(buf);
-    if (ret >= 0)
-    {
-        buf_advance(buf, 1);
-    }
-    return ret;
-}
+int buf_read_u8(struct buffer *buf);
 
 /**
  * Read and consume a uint16_t from the front of a buffer.
@@ -1497,16 +1298,7 @@ buf_read_u8(struct buffer *buf)
  * @return The host-byte-order value, or -1 if the buffer has fewer than 2
  *         bytes.
  */
-static inline int
-buf_read_u16(struct buffer *buf)
-{
-    uint16_t ret;
-    if (!buf_read(buf, &ret, sizeof(uint16_t)))
-    {
-        return -1;
-    }
-    return ntohs(ret);
-}
+int buf_read_u16(struct buffer *buf);
 
 /**
  * Read and consume a uint32_t from the front of a buffer.
@@ -1519,27 +1311,7 @@ buf_read_u16(struct buffer *buf)
  * @return The host-byte-order value, or 0 if the buffer has fewer than 4
  *         bytes (check \c *good to distinguish from a legitimate zero).
  */
-static inline uint32_t
-buf_read_u32(struct buffer *buf, bool *good)
-{
-    uint32_t ret;
-    if (!buf_read(buf, &ret, sizeof(uint32_t)))
-    {
-        if (good)
-        {
-            *good = false;
-        }
-        return 0;
-    }
-    else
-    {
-        if (good)
-        {
-            *good = true;
-        }
-        return ntohl(ret);
-    }
-}
+uint32_t buf_read_u32(struct buffer *buf, bool *good);
 
 /**
  * Read and consume a uint64_t from the front of a buffer.
@@ -1552,27 +1324,7 @@ buf_read_u32(struct buffer *buf, bool *good)
  * @return The host-byte-order value, or 0 if the buffer has fewer than 8
  *         bytes (check \c *good to distinguish from a legitimate zero).
  */
-static inline uint64_t
-buf_read_u64(struct buffer *buf, bool *good)
-{
-    uint64_t ret;
-    if (!buf_read(buf, &ret, sizeof(uint64_t)))
-    {
-        if (good)
-        {
-            *good = false;
-        }
-        return 0;
-    }
-    else
-    {
-        if (good)
-        {
-            *good = true;
-        }
-        return ntohll(ret);
-    }
-}
+uint64_t buf_read_u64(struct buffer *buf, bool *good);
 
 /** Return true if buffer contents are equal */
 static inline bool
@@ -1585,29 +1337,13 @@ buf_equal(const struct buffer *a, const struct buffer *b)
  * Compare src buffer contents with match.
  * *NOT* constant time. Do not use when comparing HMACs.
  */
-static inline bool
-buf_string_match(const struct buffer *src, const void *match, int size)
-{
-    if (size != src->len)
-    {
-        return false;
-    }
-    return memcmp(CBPTR(src), match, size) == 0;
-}
+bool buf_string_match(const struct buffer *src, const void *match, int size);
 
 /**
  * Compare first size bytes of src buffer contents with match.
  * *NOT* constant time. Do not use when comparing HMACs.
  */
-static inline bool
-buf_string_match_head(const struct buffer *src, const void *match, int size)
-{
-    if (size < 0 || size > src->len)
-    {
-        return false;
-    }
-    return memcmp(CBPTR(src), match, size) == 0;
-}
+bool buf_string_match_head(const struct buffer *src, const void *match, int size);
 
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop
