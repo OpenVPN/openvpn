@@ -521,7 +521,7 @@ apply_push_options(struct context *c, struct options *options, struct buffer *bu
         CLEAR(p);
         ++line_num;
         uint64_t push_update_option_flags = 0;
-        int i = 0;
+        size_t i = 0;
 
         /* skip leading spaces matching the behaviour of parse_line */
         while (isspace(line[i]))
