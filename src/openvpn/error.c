@@ -422,6 +422,12 @@ dont_mute(msglvl_t flags)
 }
 
 void
+assert_failed_nocond(const char *filename, int line)
+{
+    assert_failed(filename, line, NULL);
+}
+
+void
 assert_failed(const char *filename, int line, const char *condition)
 {
     if (condition)
