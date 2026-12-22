@@ -210,7 +210,7 @@ struct overlapped_io
     OVERLAPPED overlapped;
     DWORD size;
     DWORD flags;
-    int status;
+    DWORD status;
     bool addr_defined;
     union
     {

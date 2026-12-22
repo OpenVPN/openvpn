@@ -3387,13 +3387,13 @@ tun_read_queue(struct tuntap *tt, int maxsize)
         tt->reads.buf = tt->reads.buf_init;
 
         int len = maxsize ? maxsize : BLEN(&tt->reads.buf);
-        ASSERT(len <= BLEN(&tt->reads.buf));
+        ASSERT(len > 0 && len <= BLEN(&tt->reads.buf));
 
         /* the overlapped read will signal this event on I/O completion */
         ASSERT(ResetEvent(tt->reads.overlapped.hEvent));
 
         status =
-            ReadFile(tt->hand, BPTR(&tt->reads.buf), len, &tt->reads.size, &tt->reads.overlapped);
+            ReadFile(tt->hand, BPTR(&tt->reads.buf), (DWORD)len, &tt->reads.size, &tt->reads.overlapped);
 
         if (status) /* operation completed immediately? */
         {
@@ -3408,7 +3408,7 @@ tun_read_queue(struct tuntap *tt, int maxsize)
         }
         else
         {
-            const int err = GetLastError();
+            const DWORD err = GetLastError();
             if (err == ERROR_IO_PENDING) /* operation queued? */
             {
                 tt->reads.iostate = IOSTATE_QUEUED;
@@ -3445,7 +3445,7 @@ tun_write_queue(struct tuntap *tt, const struct buffer *buf)
         /* the overlapped write will signal this event on I/O completion */
         ASSERT(ResetEvent(tt->writes.overlapped.hEvent));
 
-        status = WriteFile(tt->hand, BPTR(&tt->writes.buf), BLEN(&tt->writes.buf), &tt->writes.size,
+        status = WriteFile(tt->hand, BPTR(&tt->writes.buf), (DWORD)BLEN(&tt->writes.buf), &tt->writes.size,
                            &tt->writes.overlapped);
 
         if (status) /* operation completed immediately? */
@@ -3462,7 +3462,7 @@ tun_write_queue(struct tuntap *tt, const struct buffer *buf)
         }
         else
         {
-            const int err = GetLastError();
+            const DWORD err = GetLastError();
             if (err == ERROR_IO_PENDING) /* operation queued? */
             {
                 tt->writes.iostate = IOSTATE_QUEUED;
@@ -3487,7 +3487,7 @@ tun_write_queue(struct tuntap *tt, const struct buffer *buf)
 int
 tun_write_win32(struct tuntap *tt, const struct buffer *buf)
 {
-    int err = 0;
+    DWORD err = 0;
     int status = 0;
     if (overlapped_io_active(&tt->writes))
     {
