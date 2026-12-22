@@ -1013,14 +1013,29 @@ link_socket_new(void)
 }
 
 void
+link_socket_local_endpoint(const struct options *o, const struct connection_entry *ce,
+                           int sock_index, const char **host, const char **port)
+{
+    *host = ce->local_list->array[sock_index]->local;
+    *port = ce->local_list->array[sock_index]->port;
+
+    /* If --lport is specified in a client connection block,
+     * it takes precedence over the global setting. */
+    if (o->mode == MODE_POINT_TO_POINT && ce->local_port_defined)
+    {
+        *port = ce->local_port;
+    }
+}
+
+void
 link_socket_init_phase1(struct context *c, int sock_index, int mode)
 {
     struct link_socket *sock = c->c2.link_sockets[sock_index];
     struct options *o = &c->options;
     ASSERT(sock);
 
-    const char *host = o->ce.local_list->array[sock_index]->local;
-    const char *port = o->ce.local_list->array[sock_index]->port;
+    const char *host, *port;
+    link_socket_local_endpoint(o, &o->ce, sock_index, &host, &port);
     int proto = o->ce.local_list->array[sock_index]->proto;
     const char *remote_host = o->ce.remote;
     const char *remote_port = o->ce.remote_port;
@@ -1028,13 +1043,6 @@ link_socket_init_phase1(struct context *c, int sock_index, int mode)
     if (remote_host)
     {
         proto = o->ce.proto;
-    }
-
-    /* If --lport is specified in a client connection block,
-     * it takes precedence over the global setting. */
-    if (o->mode == MODE_POINT_TO_POINT && o->ce.local_port_defined)
-    {
-        port = o->ce.local_port;
     }
 
     if (c->mode == CM_CHILD_TCP || c->mode == CM_CHILD_UDP)

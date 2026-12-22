@@ -1054,6 +1054,18 @@ process_incoming_link_part1(struct context *c, const struct link_socket_info *ls
     msg(D_LINK_RW, "%s READ [%d] from %s: %s", proto2ascii(lsi->proto, lsi->af, true),
         BLEN(&c->c2.buf), print_link_socket_actual(&c->c2.from, &gc), PROTO_DUMP(&c->c2.buf, &gc));
 
+    /* With --server-probe, a probe reply can come in after the probe socket
+     * closed, on a connection socket bound to the same port. Drop it before
+     * the source address check, as it usually comes from another server than
+     * the one we connect to. */
+    if (c->c2.buf.len > 0 && c->options.server_probe && proto_is_udp(lsi->proto)
+        && (*BPTR(&c->c2.buf) >> P_OPCODE_SHIFT) == P_CONTROL_V2)
+    {
+        msg(D_LOW, "server-probe: dropping a late probe reply from %s",
+            print_link_socket_actual(&c->c2.from, &gc));
+        c->c2.buf.len = 0;
+    }
+
     /*
      * Good, non-zero length packet received.
      * Commence multi-stage processing of packet,

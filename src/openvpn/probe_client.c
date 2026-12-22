@@ -63,20 +63,30 @@
  * their configured order behind the ones that answered. */
 #define PROBE_WAVE_MAX 32
 
-/* One probe socket per address family in use. */
-#define PROBE_AF_V4    0
-#define PROBE_AF_V6    1
-#define PROBE_AF_COUNT 2
-
 /* [opcode | key_id] [client session id] [probe request TLV] */
 #define PROBE_PACKET_LEN (1 + SID_SIZE + CTRL_MSG_TLV_HEADER_LEN + PROBE_REQUEST_LEN)
 
-/* One probe, to an address and port. Connection entries that resolve to the
- * same address and port share it. */
+/* A probe socket, bound like the connection socket of its remotes. One per
+ * address family and local binding in use. */
+struct probe_socket
+{
+    socket_descriptor_t sd; /* SOCKET_UNDEFINED until opened, or if that failed */
+    int af;
+    bool bind_local;        /* the connection socket binds locally */
+    const char *local_host; /* --local, or NULL for any address */
+    const char *local_port;
+    struct addrinfo *bind_addr;
+    bool bind_addr_cached; /* owned by the DNS cache, not to be freed */
+    bool used;             /* has a probe; else all its remotes are beyond the wave */
+};
+
+/* One probe, to an address and port from one probe socket. Connection entries
+ * that resolve to the same address and port, bound alike, share it. */
 struct probe
 {
     struct openvpn_sockaddr dest;
     socklen_t destlen;
+    struct probe_socket *sock; /* the socket it leaves from */
     bool sent;
     bool answered;
     uint64_t request_id; /* random, so a reply cannot be forged without having
@@ -86,10 +96,12 @@ struct probe
 
 struct probe_run
 {
-    socket_descriptor_t sd[PROBE_AF_COUNT]; /* SOCKET_UNDEFINED if that AF is unavailable */
+    struct probe_socket *socks;
+    int n_socks;
     struct probe *probes;
     int n_probes;
     int pending; /* probes sent and not answered yet */
+    int beyond;  /* entries not probed, as the wave was full */
     struct session_id client_sid;
     struct probe_request req;
     uint8_t packet[PROBE_PACKET_LEN];
@@ -146,14 +158,6 @@ probe_tv_before(const struct timeval *a, const struct timeval *b)
     return (a->tv_sec != b->tv_sec) ? (a->tv_sec < b->tv_sec) : (a->tv_usec < b->tv_usec);
 }
 
-/* af is an int so callers can pass addrinfo::ai_family without a narrowing
- * conversion. */
-static int
-probe_af_index(int af)
-{
-    return (af == AF_INET6) ? PROBE_AF_V6 : PROBE_AF_V4;
-}
-
 /* Can this entry be probed? Only a direct UDP remote can answer. CE_DISABLED
  * entries are skipped by next_connection_entry(), so probing them would rank a
  * remote we are never going to use. */
@@ -172,10 +176,10 @@ probe_eligible(const struct connection_entry *ce)
 static bool
 probe_send(struct probe_run *run, struct probe *p)
 {
-    const socket_descriptor_t sd = run->sd[probe_af_index(p->dest.addr.sa.sa_family)];
+    const socket_descriptor_t sd = p->sock->sd;
     if (sd == SOCKET_UNDEFINED)
     {
-        return false; /* family not probed, see probe_sockets_open() */
+        return false; /* see probe_sockets_open() */
     }
 
     struct buffer probe;
@@ -207,56 +211,99 @@ probe_send(struct probe_run *run, struct probe *p)
     return true;
 }
 
-/* Return the probe to addr, adding one if there is none yet, or NULL if the
- * wave is full. */
+/* Return the probe to addr from socket sock, adding one if there is none yet,
+ * or NULL if the wave is full. */
 static struct probe *
-probe_add(struct probe_run *run, const struct sockaddr *addr, socklen_t addrlen)
+probe_add(struct probe_run *run, const struct sockaddr *addr, socklen_t addrlen,
+          struct probe_socket *sock)
 {
     struct openvpn_sockaddr dest;
     CLEAR(dest);
     memcpy(&dest, addr, (size_t)addrlen);
     for (int k = 0; k < run->n_probes; k++)
     {
-        if (addr_port_match(&run->probes[k].dest, &dest))
+        if (run->probes[k].sock == sock && addr_port_match(&run->probes[k].dest, &dest))
         {
             return &run->probes[k];
         }
     }
     if (run->n_probes == PROBE_WAVE_MAX)
     {
+        run->beyond++;
         return NULL;
     }
     struct probe *p = &run->probes[run->n_probes++];
-    *p = (struct probe){ .dest = dest, .destlen = addrlen };
+    *p = (struct probe){ .dest = dest, .destlen = addrlen, .sock = sock };
+    sock->used = true;
     return p;
 }
 
-/* Open a probe socket for each address family in use, with the socket options
- * of the connection socket. Returns the number of sockets opened. */
-static int
-probe_sockets_open(struct probe_run *run, const bool need[PROBE_AF_COUNT], const struct options *o)
+/* Return the probe socket for family af, bound to local_host and local_port if
+ * bind_local, adding one if there is none yet. Takes over bind_addr. */
+static struct probe_socket *
+probe_socket_for(struct probe_run *run, int af, bool bind_local, const char *local_host,
+                 const char *local_port, struct addrinfo *bind_addr, bool bind_addr_cached)
 {
-    static const int families[PROBE_AF_COUNT] = { AF_INET, AF_INET6 };
+    for (int i = 0; i < run->n_socks; i++)
+    {
+        struct probe_socket *ps = &run->socks[i];
+        if (ps->af == af && ps->bind_local == bind_local && streqnull(ps->local_host, local_host)
+            && streqnull(ps->local_port, local_port))
+        {
+            if (bind_addr && !bind_addr_cached)
+            {
+                freeaddrinfo(bind_addr);
+            }
+            return ps;
+        }
+    }
+    struct probe_socket *ps = &run->socks[run->n_socks++];
+    *ps = (struct probe_socket){ .sd = SOCKET_UNDEFINED,
+                                 .af = af,
+                                 .bind_local = bind_local,
+                                 .local_host = local_host,
+                                 .local_port = local_port,
+                                 .bind_addr = bind_addr,
+                                 .bind_addr_cached = bind_addr_cached };
+    return ps;
+}
+
+/* Open the probe sockets that have a probe, with the connection socket's
+ * options. IPv6 ones are IPv6-only, so they can share a port with an IPv4 one.
+ * Returns the number opened. */
+static int
+probe_sockets_open(struct probe_run *run, const struct options *o)
+{
     const struct socket_buffer_size sbs = { .rcvbuf = o->rcvbuf, .sndbuf = o->sndbuf };
     int opened = 0;
 
-    for (int i = 0; i < PROBE_AF_COUNT; i++)
+    for (int i = 0; i < run->n_socks; i++)
     {
-        if (!need[i])
+        struct probe_socket *ps = &run->socks[i];
+        if (!ps->used)
         {
             continue;
         }
-        run->sd[i] = create_socket_udp_configured((sa_family_t)families[i], o->sockflags, &sbs,
-                                                  o->mark, o->bind_dev, NULL, false, true);
-        if (run->sd[i] == SOCKET_UNDEFINED)
+
+        ps->sd = create_socket_udp_configured((sa_family_t)ps->af, o->sockflags, &sbs, o->mark,
+                                              o->bind_dev, ps->bind_addr, ps->af == AF_INET6, true);
+        if (ps->sd == SOCKET_UNDEFINED)
         {
-            msg(D_LOW, "server-probe: no usable %s socket, not probing %s remotes",
-                addr_family_name(families[i]), addr_family_name(families[i]));
+            if (ps->bind_local)
+            {
+                msg(D_LOW, "server-probe: no usable %s socket bound to %s:%s, not probing its remotes",
+                    addr_family_name(ps->af), np(ps->local_host), np(ps->local_port));
+            }
+            else
+            {
+                msg(D_LOW, "server-probe: no usable %s socket, not probing its remotes",
+                    addr_family_name(ps->af));
+            }
             continue;
         }
         /* select() can report a datagram that is then dropped, e.g. for a bad
          * checksum, so a blocking recvfrom() could wait past the deadline. */
-        set_nonblock(run->sd[i]);
+        set_nonblock(ps->sd);
 #ifdef TARGET_ANDROID
         /* Keep the probes out of the tunnel. Done before the wave is timed,
          * as the call waits for the GUI. A local peer is not protected, so
@@ -264,9 +311,9 @@ probe_sockets_open(struct probe_run *run, const bool need[PROBE_AF_COUNT], const
         for (int k = 0; k < run->n_probes; k++)
         {
             const struct sockaddr *sa = &run->probes[k].dest.addr.sa;
-            if (probe_af_index(sa->sa_family) == i && !addr_local(sa))
+            if (run->probes[k].sock == ps && !addr_local(sa))
             {
-                protect_fd_nonlocal(run->sd[i], sa);
+                protect_fd_nonlocal(ps->sd, sa);
                 break;
             }
         }
@@ -279,20 +326,26 @@ probe_sockets_open(struct probe_run *run, const bool need[PROBE_AF_COUNT], const
 static void
 probe_sockets_close(struct probe_run *run)
 {
-    for (int i = 0; i < PROBE_AF_COUNT; i++)
+    for (int i = 0; i < run->n_socks; i++)
     {
-        if (run->sd[i] != SOCKET_UNDEFINED)
+        struct probe_socket *ps = &run->socks[i];
+        if (ps->sd != SOCKET_UNDEFINED)
         {
-            openvpn_close_socket(run->sd[i]);
-            run->sd[i] = SOCKET_UNDEFINED;
+            openvpn_close_socket(ps->sd);
+            ps->sd = SOCKET_UNDEFINED;
         }
+        if (ps->bind_addr && !ps->bind_addr_cached)
+        {
+            freeaddrinfo(ps->bind_addr);
+        }
+        ps->bind_addr = NULL;
     }
 }
 
-/* Record a received datagram if it answers one of our probes, from the address
- * and port that probe went to. */
+/* Record a datagram received on socket ps if it answers one of our probes
+ * from that socket, from the address and port that probe went to. */
 static void
-probe_handle_reply(struct probe_run *run, const uint8_t *data, int len,
+probe_handle_reply(struct probe_run *run, const struct probe_socket *ps, const uint8_t *data, int len,
                    const struct openvpn_sockaddr *from)
 {
     struct buffer buf;
@@ -306,7 +359,8 @@ probe_handle_reply(struct probe_run *run, const uint8_t *data, int len,
     for (int k = 0; k < run->n_probes; k++)
     {
         struct probe *p = &run->probes[k];
-        if (p->sent && !p->answered && probe_reply_answers(&reply, from, p->request_id, &p->dest))
+        if (p->sent && !p->answered && p->sock == ps
+            && probe_reply_answers(&reply, from, p->request_id, &p->dest))
         {
             p->answered = true;
             p->reply = reply;
@@ -340,14 +394,15 @@ probe_receive_until(struct probe_run *run, const struct timeval *deadline, bool 
         fd_set readfds;
         FD_ZERO(&readfds);
         socket_descriptor_t maxsd = 0;
-        for (int i = 0; i < PROBE_AF_COUNT; i++)
+        for (int i = 0; i < run->n_socks; i++)
         {
-            if (run->sd[i] != SOCKET_UNDEFINED)
+            const socket_descriptor_t sd = run->socks[i].sd;
+            if (sd != SOCKET_UNDEFINED)
             {
-                openvpn_fd_set(run->sd[i], &readfds);
-                if (run->sd[i] > maxsd)
+                openvpn_fd_set(sd, &readfds);
+                if (sd > maxsd)
                 {
-                    maxsd = run->sd[i];
+                    maxsd = sd;
                 }
             }
         }
@@ -361,9 +416,10 @@ probe_receive_until(struct probe_run *run, const struct timeval *deadline, bool 
             return; /* deadline reached, or error */
         }
 
-        for (int i = 0; i < PROBE_AF_COUNT; i++)
+        for (int i = 0; i < run->n_socks; i++)
         {
-            if (run->sd[i] == SOCKET_UNDEFINED || !openvpn_fd_isset(run->sd[i], &readfds))
+            const socket_descriptor_t sd = run->socks[i].sd;
+            if (sd == SOCKET_UNDEFINED || !openvpn_fd_isset(sd, &readfds))
             {
                 continue;
             }
@@ -374,11 +430,11 @@ probe_receive_until(struct probe_run *run, const struct timeval *deadline, bool 
             struct openvpn_sockaddr from;
             CLEAR(from);
             socklen_t fromlen = sizeof(from);
-            int len = (int)recvfrom(run->sd[i], (char *)data, (int)sizeof(data), 0,
+            int len = (int)recvfrom(sd, (char *)data, (int)sizeof(data), 0,
                                     (struct sockaddr *)&from, &fromlen);
             if (len > 0 && len <= TLS_CHANNEL_BUF_SIZE)
             {
-                probe_handle_reply(run, data, len, &from);
+                probe_handle_reply(run, &run->socks[i], data, len, &from);
             }
         }
     }
@@ -446,6 +502,136 @@ probe_apply_order(struct connection_list *l, const struct probe_result *ranked,
     memcpy(l->array, reordered, sizeof(*l->array) * (size_t)l->len);
 }
 
+/* Is any probed remote wrapped? The probes are not wrapped yet, and must not
+ * go out in plaintext where the connection is wrapped. */
+static bool
+probe_any_wrapped(const struct connection_list *l)
+{
+    for (int i = 0; i < l->len; i++)
+    {
+        const struct connection_entry *ce = l->array[i];
+        if (probe_eligible(ce) && (ce->tls_auth_file || ce->tls_crypt_file || ce->tls_crypt_v2_file))
+        {
+            msg(M_INFO, "server-probe: %s:%s uses --tls-auth, --tls-crypt or --tls-crypt-v2;"
+                        " not probing, using configured order",
+                ce->remote, ce->remote_port);
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Resolve ce, and where it binds locally its local address, and add its probe.
+ * Returns the probe, or NULL if ce is not probed. ce->af honours a
+ * udp4/udp6 remote, as the connection does. With --preresolve the addresses
+ * are already in the cache. */
+static struct probe *
+probe_resolve_remote(struct context *c, const struct connection_entry *ce, struct probe_run *run)
+{
+    const unsigned int flags = GETADDR_RESOLVE | GETADDR_TRY_ONCE | GETADDR_DATAGRAM;
+    int af = ce->af;
+
+    /* Bind as the connection socket will, so the probe passes the same
+     * firewall and NAT. A --local address also sets the remote's family. */
+    const char *local_host = NULL, *local_port = NULL;
+    struct addrinfo *bind_addr = NULL;
+    bool bind_cached = false;
+    if (ce->bind_local)
+    {
+        link_socket_local_endpoint(&c->options, ce, 0, &local_host, &local_port);
+        const unsigned int bflags = flags | GETADDR_PASSIVE;
+        bind_cached =
+            get_cached_dns_entry(c->c1.dns_cache, local_host, local_port, af, bflags, &bind_addr) == 0;
+        if (!bind_cached
+            && openvpn_getaddrinfo(bflags, local_host, local_port, 0, c->sig, af, &bind_addr) != 0)
+        {
+            msg(D_LOW, "server-probe: %s:%s: could not resolve local address %s:%s", ce->remote,
+                ce->remote_port, np(local_host), np(local_port));
+            return NULL;
+        }
+        if (local_host)
+        {
+            af = bind_addr->ai_family;
+        }
+    }
+
+    struct addrinfo *ai = NULL;
+    const bool cached =
+        get_cached_dns_entry(c->c1.dns_cache, ce->remote, ce->remote_port, af, flags, &ai) == 0;
+    if (!cached
+        && (openvpn_getaddrinfo(flags, ce->remote, ce->remote_port, 0, c->sig, af, &ai) != 0 || !ai))
+    {
+        msg(D_LOW, "server-probe: %s:%s: could not resolve", ce->remote, ce->remote_port);
+        if (bind_addr && !bind_cached)
+        {
+            freeaddrinfo(bind_addr);
+        }
+        return NULL;
+    }
+
+    /* the first address, as getaddrinfo() ordered them */
+    struct probe *probe = NULL;
+    if (ai->ai_family == AF_INET || ai->ai_family == AF_INET6)
+    {
+        struct probe_socket *sock = probe_socket_for(run, ai->ai_family, ce->bind_local, local_host,
+                                                     local_port, bind_addr, bind_cached);
+        probe = probe_add(run, ai->ai_addr, (socklen_t)ai->ai_addrlen, sock);
+    }
+    else if (bind_addr && !bind_cached)
+    {
+        freeaddrinfo(bind_addr);
+    }
+    if (!cached)
+    {
+        freeaddrinfo(ai);
+    }
+    return probe;
+}
+
+/* Credit each entry with the outcome of its probe, probe_of[i] for entry i,
+ * and log it. Returns how many entries answered; *probed is set to how many
+ * were probed. */
+static int
+probe_collect_results(const struct connection_list *l, const struct probe_run *run,
+                      struct probe *const *probe_of, struct probe_result *results, int *probed)
+{
+    int responded = 0, unprobed = 0;
+    *probed = 0;
+    for (int i = 0; i < l->len; i++)
+    {
+        const struct connection_entry *ce = l->array[i];
+        const struct probe *p = probe_of[i];
+        if (!p)
+        {
+            continue;
+        }
+        if (!p->sent)
+        {
+            unprobed++;
+            continue;
+        }
+        (*probed)++;
+        if (p->answered)
+        {
+            results[i].responded = true;
+            results[i].reply = p->reply;
+            responded++;
+            msg(D_LOW, "server-probe: %s:%s answered (priority %d, weight %d)", ce->remote,
+                ce->remote_port, p->reply.priority, p->reply.weight);
+        }
+        else
+        {
+            msg(D_LOW, "server-probe: %s:%s did not answer", ce->remote, ce->remote_port);
+        }
+    }
+    if (unprobed || run->beyond)
+    {
+        msg(D_LOW, "server-probe: %d remote(s) not probed (no usable socket, or beyond %d probes)",
+            unprobed + run->beyond, PROBE_WAVE_MAX);
+    }
+    return responded;
+}
+
 void
 client_probe_and_order_remotes(struct context *c)
 {
@@ -459,78 +645,25 @@ client_probe_and_order_remotes(struct context *c)
     {
         return;
     }
-
-    /* The probe sockets are not bound to a local address yet, so a remote whose
-     * connection socket is would be probed from a different source. The probes
-     * are not wrapped yet either, and must not go out in plaintext where the
-     * connection is wrapped. */
-    for (int i = 0; i < l->len; i++)
+    if (probe_any_wrapped(l))
     {
-        const struct connection_entry *ce = l->array[i];
-        if (!probe_eligible(ce))
-        {
-            continue;
-        }
-        if (ce->bind_local)
-        {
-            l->probed = true;
-            msg(M_INFO, "server-probe: %s:%s binds a local address (--local, --lport, --bind,"
-                        " or no --client/--pull/--nobind); not probing, using configured order",
-                ce->remote, ce->remote_port);
-            return;
-        }
-        if (ce->tls_auth_file || ce->tls_crypt_file || ce->tls_crypt_v2_file)
-        {
-            l->probed = true;
-            msg(M_INFO, "server-probe: %s:%s uses --tls-auth, --tls-crypt or --tls-crypt-v2;"
-                        " not probing, using configured order",
-                ce->remote, ce->remote_port);
-            return;
-        }
+        l->probed = true;
+        return;
     }
 
     struct gc_arena gc = gc_new();
-    struct probe_run run = { .sd = { SOCKET_UNDEFINED, SOCKET_UNDEFINED } };
+    struct probe_run run = { .socks = gc_malloc(sizeof(*run.socks) * (size_t)l->len, true, &gc) };
     run.probes = gc_malloc(sizeof(*run.probes) * (size_t)l->len, true, &gc);
     struct probe **probe_of = gc_malloc(sizeof(*probe_of) * (size_t)l->len, true, &gc);
     struct probe_result *results = gc_malloc(sizeof(*results) * (size_t)l->len, true, &gc);
 
-    /* Resolve every remote first, so only the address families in use get a
-     * probe socket. ce->af honours a udp4/udp6 remote, as the connection does. */
-    bool need_af[PROBE_AF_COUNT] = { false, false };
-    int beyond = 0; /* entries not probed, as the wave is full */
+    /* Resolve every remote first, so only the probe sockets in use get opened. */
     for (int i = 0; i < l->len; i++)
     {
         results[i].index = i;
-
-        const struct connection_entry *ce = l->array[i];
-        if (!probe_eligible(ce) || c->sig->signal_received)
+        if (probe_eligible(l->array[i]) && !c->sig->signal_received)
         {
-            continue;
-        }
-        /* with --preresolve the address is already in the cache */
-        const unsigned int flags = GETADDR_RESOLVE | GETADDR_TRY_ONCE | GETADDR_DATAGRAM;
-        struct addrinfo *ai = NULL;
-        const bool cached = get_cached_dns_entry(c->c1.dns_cache, ce->remote, ce->remote_port,
-                                                 ce->af, flags, &ai)
-                            == 0;
-        if (!cached
-            && (openvpn_getaddrinfo(flags, ce->remote, ce->remote_port, 0, c->sig, ce->af, &ai) != 0
-                || !ai))
-        {
-            msg(D_LOW, "server-probe: %s:%s: could not resolve", ce->remote, ce->remote_port);
-            continue;
-        }
-        /* the first address, as getaddrinfo() ordered them */
-        if (ai->ai_family == AF_INET || ai->ai_family == AF_INET6)
-        {
-            probe_of[i] = probe_add(&run, ai->ai_addr, (socklen_t)ai->ai_addrlen);
-            need_af[probe_af_index(ai->ai_family)] |= probe_of[i] != NULL;
-            beyond += probe_of[i] == NULL;
-        }
-        if (!cached)
-        {
-            freeaddrinfo(ai);
+            probe_of[i] = probe_resolve_remote(c, l->array[i], &run);
         }
     }
 
@@ -546,13 +679,15 @@ client_probe_and_order_remotes(struct context *c)
 
     if (c->sig->signal_received)
     {
+        probe_sockets_close(&run);
         gc_free(&gc);
         return; /* probe again after the restart */
     }
-    if (probe_sockets_open(&run, need_af, &c->options) == 0)
+    if (probe_sockets_open(&run, &c->options) == 0)
     {
         l->probed = true;
         msg(M_INFO, "server-probe: nothing to probe; using configured order");
+        probe_sockets_close(&run);
         gc_free(&gc);
         return;
     }
@@ -572,44 +707,10 @@ client_probe_and_order_remotes(struct context *c)
     }
     l->probed = true;
 
-    /* Credit each entry with its probe's outcome and log it, while results[i]
-     * still maps to array[i]. */
-    int probed = 0, responded = 0, unprobed = 0;
-    for (int i = 0; i < l->len; i++)
-    {
-        const struct connection_entry *ce = l->array[i];
-        const struct probe *p = probe_of[i];
-        if (!p)
-        {
-            continue;
-        }
-        if (!p->sent)
-        {
-            unprobed++;
-            continue;
-        }
-        probed++;
-        if (p->answered)
-        {
-            results[i].responded = true;
-            results[i].reply = p->reply;
-            responded++;
-            msg(D_LOW, "server-probe: %s:%s answered (priority %d, weight %d)", ce->remote,
-                ce->remote_port, p->reply.priority, p->reply.weight);
-        }
-        else
-        {
-            msg(D_LOW, "server-probe: %s:%s did not answer", ce->remote, ce->remote_port);
-        }
-    }
-    if (unprobed || beyond)
-    {
-        msg(D_LOW, "server-probe: %d remote(s) not probed (no usable socket, or beyond %d probes)",
-            unprobed + beyond, PROBE_WAVE_MAX);
-    }
-
     /* Rank best-first and reorder the connection list accordingly. Without a
      * round-trip time every responder is a candidate, so the margin is moot. */
+    int probed;
+    const int responded = probe_collect_results(l, &run, probe_of, results, &probed);
     probe_rank_results(results, l->len, -1, get_random);
     probe_apply_order(l, results, &gc);
 

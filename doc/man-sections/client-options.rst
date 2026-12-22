@@ -614,14 +614,16 @@ configuration.
   their configured order. A reply counts only if it comes from the address
   and port the probe went to.
 
+  If the connection to a remote binds locally (``--local``, ``--lport``,
+  ``--bind``, or the default without ``--client``, ``--pull`` or
+  ``--nobind``), its probe is sent from the same address and port.
+
   No remote is probed if any UDP remote uses control-channel wrapping
   (``--tls-auth``, ``--tls-crypt`` or ``--tls-crypt-v2``), which the probe
-  does not support yet, or binds a local address (``--local``,
-  ``--lport``, ``--bind``, or by default without ``--client``, ``--pull``
-  or ``--nobind``), nor with ``--ip-remote-hint`` or
+  does not support yet, nor with ``--ip-remote-hint`` or
   ``--remote-random-hostname``.
 
-  At most 32 addresses are probed; further remotes are not. The probes go
+  At most 32 probes are sent; further remotes are not probed. The probes go
   out 5 ms apart. Replies are collected until 50 ms after the first reply,
   or after the final probe if that was sent later, so probing usually
   delays the first connection attempt by the time needed to resolve each

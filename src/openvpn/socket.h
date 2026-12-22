@@ -360,6 +360,16 @@ int openvpn_connect(socket_descriptor_t sd, const struct sockaddr *remote, int c
                     volatile int *signal_received);
 
 
+struct options;
+struct connection_entry;
+
+/**
+ * The local address and port that socket sock_index of a connection to ce
+ * binds to, if ce->bind_local is set.
+ */
+void link_socket_local_endpoint(const struct options *o, const struct connection_entry *ce,
+                                int sock_index, const char **host, const char **port);
+
 /*
  * Initialize link_socket object.
  */
