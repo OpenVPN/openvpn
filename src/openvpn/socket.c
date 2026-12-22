@@ -471,15 +471,13 @@ socket_do_accept(socket_descriptor_t sd, struct link_socket_actual *act, const b
      */
     socklen_t remote_len_af = af_addr_size(act->dest.addr.sa.sa_family);
     socklen_t remote_len = sizeof(act->dest.addr);
-    socket_descriptor_t new_sd;
+    socket_descriptor_t new_sd = SOCKET_UNDEFINED;
 
     CLEAR(*act);
 
     if (nowait)
     {
-        new_sd = getpeername(sd, &act->dest.addr.sa, &remote_len);
-
-        if (!socket_defined(new_sd))
+        if (getpeername(sd, &act->dest.addr.sa, &remote_len) != 0)
         {
             msg(D_LINK_ERRORS | M_ERRNO, "TCP: getpeername() failed");
         }
@@ -503,14 +501,14 @@ socket_do_accept(socket_descriptor_t sd, struct link_socket_actual *act, const b
         ++foo;
         if (foo & 1)
         {
-            new_sd = -1;
+            new_sd = SOCKET_UNDEFINED;
         }
     }
 #endif
 
     if (!socket_defined(new_sd))
     {
-        msg(D_LINK_ERRORS | M_ERRNO, "TCP: accept(%d) failed", (int)sd);
+        msg(D_LINK_ERRORS | M_ERRNO, "TCP: accept(" SOCKET_PRINTF ") failed", sd);
     }
     /* only valid if we have remote_len_af!=0 */
     else if (remote_len_af && remote_len != remote_len_af)
