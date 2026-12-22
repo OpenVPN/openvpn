@@ -3470,6 +3470,17 @@ atou(const char *str)
         }                                                                                     \
     }
 
+struct verify_perm_ctx
+{
+    const char *file;
+    int line;
+    const uint64_t allowed;
+    uint64_t *found;
+    const msglvl_t msglevel;
+    struct options *options;
+    bool is_inline;
+};
+
 static bool
 verify_permission(const char *name, const char *file, int line, const uint64_t type,
                   const uint64_t allowed, uint64_t *found, const msglvl_t msglevel,
@@ -4044,12 +4055,28 @@ key_is_external(const struct options *options)
 #pragma GCC diagnostic ignored "-Wsign-compare"
 #endif
 
+static bool
+verify_permission_ctx(const struct verify_perm_ctx *ctx, const char *name, const uint64_t type)
+{
+    return verify_permission(name, ctx->file, ctx->line, type, ctx->allowed,
+                             ctx->found, ctx->msglevel, ctx->options, ctx->is_inline);
+}
+
 void
 add_option(struct options *options, char *p[], bool is_inline, const char *file, int line,
            const int level, const msglvl_t msglevel, const uint64_t permission_mask,
            uint64_t *option_types_found, struct env_set *es)
 {
     struct gc_arena gc = gc_new();
+    const struct verify_perm_ctx vp_ctx = { file, line, permission_mask, option_types_found, msglevel, options, is_inline };
+#undef VERIFY_PERMISSION
+#define VERIFY_PERMISSION(mask)                                         \
+    {                                                                   \
+        if (!verify_permission_ctx(&vp_ctx, p[0], (mask)))              \
+        {                                                               \
+            goto err;                                                   \
+        }                                                               \
+    }
     const bool pull_mode = BOOL_CAST(permission_mask & OPT_P_PULL_MODE);
     msglvl_t msglevel_fc = msglevel_forward_compatible(options, msglevel);
 
