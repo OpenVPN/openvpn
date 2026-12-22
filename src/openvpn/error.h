@@ -256,11 +256,7 @@ check_debug_level(msglvl_t level)
 }
 
 /** Return true if flags represent an enabled, not muted log level */
-static inline bool
-msg_test(msglvl_t flags)
-{
-    return check_debug_level(flags) && dont_mute(flags);
-}
+bool msg_test(msglvl_t flags);
 
 #if PORT_SHARE
 /* Call if we forked */
