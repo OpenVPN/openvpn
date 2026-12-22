@@ -1068,7 +1068,7 @@ string_check_buf(const struct buffer *buf, const unsigned int inclusive, const u
     return true;
 }
 
-const char *
+char *
 string_mod_const(const char *str, const unsigned int inclusive, const unsigned int exclusive,
                  const char replace, struct gc_arena *gc)
 {

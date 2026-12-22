@@ -1787,8 +1787,8 @@ bool string_check_buf(const struct buffer *buf, const unsigned int inclusive,
  *
  * @return The modified string with characters replaced within the specified range.
  */
-const char *string_mod_const(const char *str, const unsigned int inclusive,
-                             const unsigned int exclusive, const char replace, struct gc_arena *gc);
+char *string_mod_const(const char *str, const unsigned int inclusive,
+                       const unsigned int exclusive, const char replace, struct gc_arena *gc);
 /**@}*/
 
 /**
