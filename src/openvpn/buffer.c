@@ -1455,3 +1455,33 @@ buf_extract_field(struct buffer *buf, char sep, struct gc_arena *gc)
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop
 #endif
+
+void
+secure_memzero(void *data, size_t len)
+{
+#if defined(_WIN32)
+    SecureZeroMemory(data, len);
+#elif defined(__GNUC__) || defined(__clang__)
+    memset(data, 0, len);
+    __asm__ __volatile__("" : : "r"(data) : "memory");
+#else
+    volatile char *p = (volatile char *)data;
+    while (len--)
+    {
+        *p++ = 0;
+    }
+#endif
+}
+
+void
+gc_free(struct gc_arena *a)
+{
+    if (a->list)
+    {
+        x_gc_free(a);
+    }
+    if (a->list_special)
+    {
+        x_gc_freespecial(a);
+    }
+}
