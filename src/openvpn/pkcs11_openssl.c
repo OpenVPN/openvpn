@@ -214,9 +214,18 @@ xkey_pkcs11h_sign(void *handle, unsigned char *sig, size_t *siglen, const unsign
         ASSERT(0); /* coding error -- we couldnt have created any such key */
     }
 
+    if (!pkcs11_sign_ready(cert))
+    {
+        return 0;
+    }
+
     if (CKR_OK != pkcs11h_certificate_signAny_ex(cert, &mech, tbs, tbslen, sig, siglen))
     {
         return 0;
+    }
+    if (sig && *siglen)
+    {
+        pkcs11_sign_complete(cert);
     }
     if (strcmp(sigalg.keytype, "EC"))
     {
@@ -268,6 +277,7 @@ xkey_load_from_pkcs11h(pkcs11h_certificate_t certificate, struct tls_root_ctx *c
         msg(M_WARN, "PKCS#11: Unable get x509 certificate object");
         return 0;
     }
+    pkcs11_auth_confirmed(certificate);
 
     EVP_PKEY *pubkey = X509_get0_pubkey(x509);
 

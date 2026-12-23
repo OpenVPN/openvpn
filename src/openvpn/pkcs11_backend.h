@@ -37,6 +37,15 @@
 
 #include <pkcs11-helper-1.0/pkcs11h-certificate.h>
 
+/* Certificate or key access confirmed a pending PIN login. */
+void pkcs11_auth_confirmed(pkcs11h_certificate_t certificate);
+
+/* Confirm key access before an operation when automatic PIN locking is active. */
+bool pkcs11_sign_ready(pkcs11h_certificate_t certificate);
+
+/* A completed private-key operation confirms token access. */
+void pkcs11_sign_complete(pkcs11h_certificate_t certificate);
+
 /*
  * Maximum size of a certificate retrieved from a PKCS #11 provider, so that
  * the provider cannot crash OpenVPN by making it try to allocate 2^64 bytes.
