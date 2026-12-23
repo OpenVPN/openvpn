@@ -355,7 +355,7 @@ setenv_str_ex(struct env_set *es, const char *name, const char *value,
 {
     struct gc_arena gc = gc_new();
     const char *name_tmp;
-    const char *val_tmp = NULL;
+    char *val_tmp = NULL;
 
     ASSERT(name && strlen(name) > 1);
 
@@ -370,11 +370,16 @@ setenv_str_ex(struct env_set *es, const char *name, const char *value,
 
     if (val_tmp)
     {
-        const char *str = construct_name_value(name_tmp, val_tmp, &gc);
+        char *str = construct_name_value(name_tmp, val_tmp, &gc);
         env_set_add(es, str);
 #if DEBUG_VERBOSE_SETENV
         msg(M_INFO, "SETENV_ES '%s'", str);
 #endif
+        /* env_set_add() keeps its own copy, which is cleared when the
+         * variable is deleted. The value may be a password, so clear the
+         * temporary copies before gc_free() releases them. */
+        secure_memzero(str, strlen(str));
+        secure_memzero(val_tmp, strlen(val_tmp));
     }
     else
     {
