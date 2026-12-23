@@ -868,8 +868,6 @@ key_state_init(struct tls_session *session, struct key_state *ks)
 
     /* allocate buffers */
     ks->plaintext_read_buf = alloc_buf(TLS_CHANNEL_BUF_SIZE);
-    ks->plaintext_write_buf = alloc_buf(TLS_CHANNEL_BUF_SIZE);
-    ks->ack_write_buf = alloc_buf(BUF_SIZE(&session->opt->frame));
     reliable_init(ks->send_reliable, BUF_SIZE(&session->opt->frame),
                   session->opt->frame.buf.headroom, TLS_RELIABLE_N_SEND_BUFFERS,
                   ks->key_id ? false : session->opt->xmit_hold);
@@ -2992,6 +2990,10 @@ tls_process_state(struct tls_multi *multi, struct tls_session *session, struct b
         && ((ks->state == S_START && !session->opt->server)
             || (ks->state == S_GOT_KEY && session->opt->server)))
     {
+        if (!buf_defined(buf))
+        {
+            *buf = alloc_buf(TLS_CHANNEL_BUF_SIZE);
+        }
         if (!key_method_2_write(buf, multi, session))
         {
             goto error;
@@ -3027,6 +3029,10 @@ tls_process_state(struct tls_multi *multi, struct tls_session *session, struct b
         {
             msg(D_TLS_ERRORS, "TLS ERROR: Outgoing Plaintext -> TLS object write error");
             goto error;
+        }
+        if (ks->state >= S_ACTIVE && !buf->len)
+        {
+            free_buf(buf);
         }
         if (status == 1)
         {
@@ -3233,10 +3239,11 @@ tls_process(struct tls_multi *multi, struct tls_session *session, struct buffer 
         }
         else
         {
-            struct buffer buf = ks->ack_write_buf;
+            struct buffer buf = alloc_buf(BUF_SIZE(&multi->opt.frame));
             ASSERT(buf_init(&buf, multi->opt.frame.buf.headroom));
             write_control_auth(session, ks, &buf, &multi->to_link_buf, to_link_addr, P_ACK_V1,
                                RELIABLE_ACK_SIZE, false);
+            free_buf(&buf);
             *to_link = multi->to_link_buf;
             dmsg(D_TLS_DEBUG, "Dedicated ACK -> TCP/UDP");
         }

@@ -3582,11 +3582,6 @@ init_context_buffers(const struct frame *frame)
     b->encrypt_buf = alloc_buf(buf_size);
     b->decrypt_buf = alloc_buf(buf_size);
 
-#ifdef USE_COMP
-    b->compress_buf = alloc_buf(buf_size);
-    b->decompress_buf = alloc_buf(buf_size);
-#endif
-
     return b;
 }
 

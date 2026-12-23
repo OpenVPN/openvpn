@@ -323,13 +323,8 @@ reliable_init(struct reliable *rel, size_t buf_size, int offset, int array_size,
     ASSERT(array_size > 0 && array_size <= RELIABLE_CAPACITY);
     rel->hold = hold;
     rel->size = array_size;
+    rel->buf_size = buf_size;
     rel->offset = offset;
-    for (int i = 0; i < rel->size; ++i)
-    {
-        struct reliable_entry *e = &rel->array[i];
-        e->buf = alloc_buf(buf_size);
-        ASSERT(buf_init(&e->buf, offset));
-    }
 }
 
 void
@@ -410,6 +405,7 @@ reliable_send_purge(struct reliable *rel, const struct reliable_ack *ack)
                 }
 #endif
                 e->active = false;
+                free_buf(&e->buf);
             }
 
             /* Order the two by their distance below rel->packet_id, as
@@ -537,6 +533,10 @@ reliable_get_buf(struct reliable *rel)
         struct reliable_entry *e = &rel->array[i];
         if (!e->active)
         {
+            if (!buf_defined(&e->buf))
+            {
+                e->buf = alloc_buf(rel->buf_size);
+            }
             ASSERT(buf_init(&e->buf, rel->offset));
             return &e->buf;
         }
@@ -829,6 +829,7 @@ reliable_mark_deleted(struct reliable *rel, const struct buffer *buf)
         if (buf == &e->buf)
         {
             e->active = false;
+            free_buf(&e->buf);
             rel->packet_id = e->packet_id + 1;
             return;
         }
