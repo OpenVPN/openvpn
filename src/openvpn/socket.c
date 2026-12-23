@@ -1308,12 +1308,8 @@ phase2_socks_client(struct link_socket *sock, struct signal_info *sig_info)
     sock->remote_port = sock->proxy_dest_port;
 
     addr_zero_host(&sock->info.lsa->actual.dest);
-    if (sock->info.lsa->remote_list)
-    {
-        freeaddrinfo(sock->info.lsa->remote_list);
-        sock->info.lsa->current_remote = NULL;
-        sock->info.lsa->remote_list = NULL;
-    }
+    free_addrinfo_unless_cached(sock->dns_cache, &sock->info.lsa->remote_list);
+    sock->info.lsa->current_remote = NULL;
 
     resolve_remote(sock, 1, sig_info);
 }

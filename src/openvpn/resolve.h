@@ -103,4 +103,10 @@ int get_cached_dns_entry(struct cached_dns_entry *dns_cache, const char *hostnam
                          const char *servname, int ai_family,
                          unsigned int resolve_flags, struct addrinfo **ai);
 
+/**
+ * Free \c *ai unless it is a cached entry, and set it to NULL. Cached
+ * entries are freed with the context gc, never with freeaddrinfo().
+ */
+void free_addrinfo_unless_cached(const struct cached_dns_entry *dns_cache, struct addrinfo **ai);
+
 #endif /* RESOLVE_H */

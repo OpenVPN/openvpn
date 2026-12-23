@@ -524,6 +524,28 @@ get_cached_dns_entry(struct cached_dns_entry *dns_cache, const char *hostname, c
     return -1;
 }
 
+static bool
+dns_cache_owns(const struct cached_dns_entry *dns_cache, const struct addrinfo *ai)
+{
+    for (const struct cached_dns_entry *ph = dns_cache; ph; ph = ph->next)
+    {
+        if (ph->ai == ai)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void
+free_addrinfo_unless_cached(const struct cached_dns_entry *dns_cache, struct addrinfo **ai)
+{
+    if (*ai && !dns_cache_owns(dns_cache, *ai))
+    {
+        freeaddrinfo(*ai);
+    }
+    *ai = NULL;
+}
 
 static int
 do_preresolve_host(struct context *c, const char *hostname, const char *servname, const int af,

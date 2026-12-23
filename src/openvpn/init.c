@@ -485,13 +485,9 @@ init_connection_list(struct context *c)
  * Clear the remote address list
  */
 static void
-clear_remote_addrlist(struct link_socket_addr *lsa, bool free)
+clear_remote_addrlist(struct link_socket_addr *lsa, const struct cached_dns_entry *dns_cache)
 {
-    if (lsa->remote_list && free)
-    {
-        freeaddrinfo(lsa->remote_list);
-    }
-    lsa->remote_list = NULL;
+    free_addrinfo_unless_cached(dns_cache, &lsa->remote_list);
     lsa->current_remote = NULL;
 }
 
@@ -540,8 +536,7 @@ next_connection_entry(struct context *c)
                      */
                     if (c->c1.link_socket_addrs[0].remote_list)
                     {
-                        clear_remote_addrlist(&c->c1.link_socket_addrs[0],
-                                              !c->options.resolve_in_advance);
+                        clear_remote_addrlist(&c->c1.link_socket_addrs[0], c->c1.dns_cache);
                     }
 
                     /* close_instance should have cleared the addrinfo objects */
@@ -3890,7 +3885,7 @@ do_close_link_socket(struct context *c)
                        && c->c1.link_socket_addrs[0].current_remote->ai_next)
                       || c->options.no_advance)))))
     {
-        clear_remote_addrlist(&c->c1.link_socket_addrs[0], !c->options.resolve_in_advance);
+        clear_remote_addrlist(&c->c1.link_socket_addrs[0], c->c1.dns_cache);
     }
 
     /* Clear the remote actual address when persist_remote_ip is not in use */
@@ -3906,12 +3901,7 @@ do_close_link_socket(struct context *c)
     {
         for (int i = 0; i < c->c1.link_sockets_num; i++)
         {
-            if (c->c1.link_socket_addrs[i].bind_local && !c->options.resolve_in_advance)
-            {
-                freeaddrinfo(c->c1.link_socket_addrs[i].bind_local);
-            }
-
-            c->c1.link_socket_addrs[i].bind_local = NULL;
+            free_addrinfo_unless_cached(c->c1.dns_cache, &c->c1.link_socket_addrs[i].bind_local);
         }
     }
 }
