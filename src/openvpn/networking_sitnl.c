@@ -260,7 +260,8 @@ sitnl_send(struct nlmsghdr *payload, pid_t peer, unsigned int groups, sitnl_pars
     struct sockaddr_nl nladdr;
     struct nlmsgerr *err;
     struct nlmsghdr *h;
-    char buf[1024 * 16];
+    const size_t buf_size = 1024 * 16;
+    char *buf = NULL;
     struct iovec iov = {
         .iov_base = payload,
         .iov_len = payload->nlmsg_len,
@@ -318,7 +319,12 @@ sitnl_send(struct nlmsghdr *payload, pid_t peer, unsigned int groups, sitnl_pars
     }
 
     /* prepare buffer to store RTNL replies */
-    memset(buf, 0, sizeof(buf));
+    buf = calloc(1, buf_size);
+    if (!buf)
+    {
+        ret = -ENOMEM;
+        goto out;
+    }
     iov.iov_base = buf;
 
     while (1)
@@ -328,7 +334,7 @@ sitnl_send(struct nlmsghdr *payload, pid_t peer, unsigned int groups, sitnl_pars
          * using it again
          */
         msg(D_RTNL, "%s: checking for received messages", __func__);
-        iov.iov_len = sizeof(buf);
+        iov.iov_len = buf_size;
         ssize_t rcv_len = recvmsg(fd, &nlmsg, 0);
         msg(D_RTNL, "%s: rtnl: received %zd bytes", __func__, rcv_len);
         if (rcv_len < 0)
@@ -465,6 +471,7 @@ sitnl_send(struct nlmsghdr *payload, pid_t peer, unsigned int groups, sitnl_pars
         }
     }
 out:
+    free(buf);
     close(fd);
 
     return ret;
