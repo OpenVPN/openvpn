@@ -382,6 +382,12 @@ x_msg_va(const msglvl_t flags, const char *format, va_list arglist)
  * Apply muting filter.
  */
 bool
+msg_test(msglvl_t flags)
+{
+    return check_debug_level(flags) && dont_mute(flags);
+}
+
+bool
 dont_mute(msglvl_t flags)
 {
     bool ret = true;
@@ -413,6 +419,12 @@ dont_mute(msglvl_t flags)
         }
     }
     return ret;
+}
+
+void
+assert_failed_nocond(const char *filename, int line)
+{
+    assert_failed(filename, line, NULL);
 }
 
 void
