@@ -1856,7 +1856,7 @@ add_route_ipv6(struct route_ipv6 *r6, const struct tuntap *tt, unsigned int flag
      * use the GW addresses - it seems to still work for fe80:: addresses,
      * however this is done internally.  NUD maybe?)
      */
-    argv_printf(&argv, "%s add -inet6 %s/%d %s", ROUTE_PATH, network, r6->netbits, gateway);
+    argv_printf(&argv, "%s add -inet6 %s/%u %s", ROUTE_PATH, network, r6->netbits, gateway);
 
     /* on tun (not tap), not "elsewhere"? -> metric 0 */
     if (tt->type == DEV_TYPE_TUN && !r6->iface)
@@ -1868,7 +1868,7 @@ add_route_ipv6(struct route_ipv6 *r6, const struct tuntap *tt, unsigned int flag
 
 #elif defined(TARGET_DARWIN)
 
-    argv_printf(&argv, "%s add -inet6 %s -prefixlen %d", ROUTE_PATH, network, r6->netbits);
+    argv_printf(&argv, "%s add -inet6 %s -prefixlen %u", ROUTE_PATH, network, r6->netbits);
 
     if (gateway_needed)
     {
@@ -1883,26 +1883,26 @@ add_route_ipv6(struct route_ipv6 *r6, const struct tuntap *tt, unsigned int flag
 
 #elif defined(TARGET_OPENBSD)
 
-    argv_printf(&argv, "%s add -inet6 %s -prefixlen %d %s", ROUTE_PATH, network, r6->netbits,
+    argv_printf(&argv, "%s add -inet6 %s -prefixlen %u %s", ROUTE_PATH, network, r6->netbits,
                 gateway);
 
     status = route_exec(&argv, es, "ERROR: OpenBSD route add -inet6 command failed");
 
 #elif defined(TARGET_NETBSD)
 
-    argv_printf(&argv, "%s add -inet6 %s/%d %s", ROUTE_PATH, network, r6->netbits, gateway);
+    argv_printf(&argv, "%s add -inet6 %s/%u %s", ROUTE_PATH, network, r6->netbits, gateway);
 
     status = route_exec(&argv, es, "ERROR: NetBSD route add -inet6 command failed");
 
 #elif defined(TARGET_AIX)
 
-    argv_printf(&argv, "%s add -inet6 %s/%d %s", ROUTE_PATH, network, r6->netbits, gateway);
+    argv_printf(&argv, "%s add -inet6 %s/%u %s", ROUTE_PATH, network, r6->netbits, gateway);
     status = route_exec(&argv, es, "ERROR: AIX route add command failed");
 
 #elif defined(TARGET_HAIKU)
 
     /* ex: route add /dev/net/ipro1000/0 inet6 :: gw beef::cafe prefixlen 64 */
-    argv_printf(&argv, "%s add %s inet6 %s gw %s prefixlen %d", ROUTE_PATH, r6->iface, network,
+    argv_printf(&argv, "%s add %s inet6 %s gw %s prefixlen %u", ROUTE_PATH, r6->iface, network,
                 gateway, r6->netbits);
     status = route_exec(&argv, es, "ERROR: Haiku inet6 route add command failed");
 
@@ -2163,13 +2163,13 @@ delete_route_ipv6(const struct route_ipv6 *r6, const struct tuntap *tt, const st
 
     /* example: route delete -inet6 2001:db8::/32 somegateway */
 
-    argv_printf(&argv, "%s delete -inet6 %s/%d %s", ROUTE_PATH, network, r6->netbits, gateway);
+    argv_printf(&argv, "%s delete -inet6 %s/%u %s", ROUTE_PATH, network, r6->netbits, gateway);
 
     route_exec(&argv, es, "ERROR: Solaris route delete -inet6 command failed");
 
 #elif defined(TARGET_DARWIN)
 
-    argv_printf(&argv, "%s delete -inet6 %s -prefixlen %d", ROUTE_PATH, network, r6->netbits);
+    argv_printf(&argv, "%s delete -inet6 %s -prefixlen %u", ROUTE_PATH, network, r6->netbits);
 
     if (gateway_needed)
     {
@@ -2184,20 +2184,20 @@ delete_route_ipv6(const struct route_ipv6 *r6, const struct tuntap *tt, const st
 
 #elif defined(TARGET_OPENBSD)
 
-    argv_printf(&argv, "%s delete -inet6 %s -prefixlen %d %s", ROUTE_PATH, network, r6->netbits,
+    argv_printf(&argv, "%s delete -inet6 %s -prefixlen %u %s", ROUTE_PATH, network, r6->netbits,
                 gateway);
 
     route_exec(&argv, es, "ERROR: OpenBSD route delete -inet6 command failed");
 
 #elif defined(TARGET_NETBSD)
 
-    argv_printf(&argv, "%s delete -inet6 %s/%d %s", ROUTE_PATH, network, r6->netbits, gateway);
+    argv_printf(&argv, "%s delete -inet6 %s/%u %s", ROUTE_PATH, network, r6->netbits, gateway);
 
     route_exec(&argv, es, "ERROR: NetBSD route delete -inet6 command failed");
 
 #elif defined(TARGET_AIX)
 
-    argv_printf(&argv, "%s delete -inet6 %s/%d %s", ROUTE_PATH, network, r6->netbits, gateway);
+    argv_printf(&argv, "%s delete -inet6 %s/%u %s", ROUTE_PATH, network, r6->netbits, gateway);
     route_exec(&argv, es, "ERROR: AIX route delete command failed");
 
 #elif defined(TARGET_ANDROID)
@@ -2210,7 +2210,7 @@ delete_route_ipv6(const struct route_ipv6 *r6, const struct tuntap *tt, const st
 #elif defined(TARGET_HAIKU)
 
     /* ex: route delete /dev/net/ipro1000/0 inet6 :: gw beef::cafe prefixlen 64 */
-    argv_printf(&argv, "%s delete %s inet6 %s gw %s prefixlen %d", ROUTE_PATH, r6->iface, network,
+    argv_printf(&argv, "%s delete %s inet6 %s gw %s prefixlen %u", ROUTE_PATH, r6->iface, network,
                 gateway, r6->netbits);
     route_exec(&argv, es, "ERROR: Haiku inet6 route delete command failed");
 
