@@ -601,6 +601,37 @@ configuration.
   seconds for a response before trying the next server. The default value
   is :code:`120`. This timeout includes proxy and TCP connect timeouts.
 
+--server-probe
+  Before the first connection attempt, probe the configured UDP remotes
+  out-of-band and reorder the connection list based on the replies.
+
+  A small probe message is sent to the first resolved address of each UDP
+  remote, and each answering server replies with its advertised priority
+  and weight. Servers that answered are tried before those that did not,
+  grouped by priority (lowest first); within a priority group, servers are
+  picked by weighted-random selection, as in DNS SRV records. All other
+  remotes, including TCP ones and those behind a SOCKS proxy, follow in
+  their configured order. A reply counts only if it comes from the address
+  and port the probe went to.
+
+  No remote is probed if any UDP remote uses control-channel wrapping
+  (``--tls-auth``, ``--tls-crypt`` or ``--tls-crypt-v2``), which the probe
+  does not support yet, or binds a local address (``--local``,
+  ``--lport``, ``--bind``, or by default without ``--client``, ``--pull``
+  or ``--nobind``), nor with ``--ip-remote-hint`` or
+  ``--remote-random-hostname``.
+
+  At most 32 addresses are probed; further remotes are not. The probes go
+  out 5 ms apart. Replies are collected until 50 ms after the first reply,
+  or after the final probe if that was sent later, so probing usually
+  delays the first connection attempt by the time needed to resolve each
+  remote plus a few tens of milliseconds. Without any reply, it waits half
+  a second; the probing itself never takes longer. Probing runs once per
+  configuration, before its first connection: reconnects and SIGUSR1
+  restarts keep the probed order, also when nothing could be probed or no
+  server answered, and a SIGHUP probes again. Ordering by probe replaces
+  any order that ``--remote-random`` produced.
+
 --static-challenge args
   Enable static challenge/response protocol
 

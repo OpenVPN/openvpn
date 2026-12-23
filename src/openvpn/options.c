@@ -159,6 +159,8 @@ static const char usage_message[] =
     "                      udp6, tcp6-server, tcp6-client\n"
     "--proto-force p : only consider protocol p in list of connection profiles.\n"
     "                  p = udp or tcp\n"
+    "--server-probe  : For client, probe the UDP remotes before connecting and\n"
+    "                  try them best-first.\n"
     "--connect-retry n [m] : For client, number of seconds to wait between\n"
     "                  connection retries (default=%d). On repeated retries\n"
     "                  the wait time is exponentially increased to a maximum of m\n"
@@ -1992,6 +1994,11 @@ options_postprocess_verify_ce(const struct options *options, const struct connec
     if (options->tls_server == options->tls_client)
     {
         msg(M_USAGE, "OpenVPN configuration must use either --tls-server or --tls-client");
+    }
+
+    if (options->tls_server && options->server_probe)
+    {
+        msg(M_USAGE, "--server-probe can only be used with --tls-client or --client");
     }
 
     if (options->ssl_flags & (SSLF_CLIENT_CERT_NOT_REQUIRED | SSLF_CLIENT_CERT_OPTIONAL))
@@ -4943,6 +4950,11 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
     {
         VERIFY_PERMISSION(OPT_P_GENERAL);
         options->mtu_test = true;
+    }
+    else if (streq(p[0], "server-probe") && !p[1])
+    {
+        VERIFY_PERMISSION(OPT_P_GENERAL);
+        options->server_probe = true;
     }
     else if (streq(p[0], "nice") && p[1] && !p[2])
     {

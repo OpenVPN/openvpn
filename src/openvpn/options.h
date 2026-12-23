@@ -204,6 +204,7 @@ struct connection_list
     int len;
     int current;
     struct connection_entry **array;
+    bool probed; /* --server-probe has seen this list */
 };
 
 struct remote_list
@@ -340,6 +341,8 @@ struct options
     int proto_force;
 
     bool mtu_test;
+
+    bool server_probe; /* client: probe remotes (--server-probe) and connect best-first */
 
     bool mlock;
 

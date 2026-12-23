@@ -122,6 +122,7 @@ openvpn_SOURCES = \
 	plugin.c plugin.h \
 	pool.c pool.h \
 	probe.c probe.h \
+	probe_client.c probe_client.h \
 	proto.c proto.h \
 	proxy.c proxy.h \
 	ps.c ps.h \

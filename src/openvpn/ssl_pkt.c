@@ -34,6 +34,7 @@
 #include "siphash.h"
 #include "tls_crypt.h"
 #include "control_msg.h"
+#include "probe.h"
 
 /*
  * Dependent on hmac size, opcode size, and session_id size.
@@ -486,6 +487,14 @@ tls_wrap_control_v2_standalone(struct tls_wrap_ctx *ctx, const struct tls_auth_s
     tls_wrap_control(ctx, header, &buf, own_sid);
 
     return buf;
+}
+
+bool
+probe_reply_from_packet(struct buffer *packet, struct probe_reply *reply)
+{
+    /* [opcode | key_id] [server session id] [TLVs] */
+    return BLEN(packet) >= 1 + (int)SID_SIZE && (*BPTR(packet) >> P_OPCODE_SHIFT) == P_CONTROL_V2
+           && buf_advance(packet, 1 + SID_SIZE) && probe_reply_find(packet, reply);
 }
 
 struct session_id

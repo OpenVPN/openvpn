@@ -175,11 +175,11 @@ bool probe_reply_find(struct buffer *payload, struct probe_reply *reply);
  * proper clock synchronisation, so it cannot be tight.
  *
  * @param probe_ts     the timestamp from the probe request, UNIX seconds
- * @param now          the current time, UNIX seconds
+ * @param now_secs     the current time, UNIX seconds
  * @param window_secs  the largest difference allowed, in either direction
- * @return true if probe_ts and now are no more than window_secs apart
+ * @return true if probe_ts and now_secs are no more than window_secs apart
  */
-bool probe_timestamp_in_window(uint64_t probe_ts, uint64_t now, uint64_t window_secs);
+bool probe_timestamp_in_window(uint64_t probe_ts, uint64_t now_secs, uint64_t window_secs);
 
 /* How far a probe request's timestamp may be from ours for the request to
  * count as current. The protocol leaves this to the server and gives 10
@@ -187,6 +187,21 @@ bool probe_timestamp_in_window(uint64_t probe_ts, uint64_t now, uint64_t window_
  * and a client beyond it is not locked out, it is answered from the smaller
  * budget the server keeps for stale requests. */
 #define PROBE_TIMESTAMP_WINDOW 60
+
+struct openvpn_sockaddr;
+
+/**
+ * Does a reply answer a probe? It must echo the probe's request_id and come
+ * from the address and port the probe went to.
+ *
+ * @param reply       the received probe reply
+ * @param from        where the reply came from
+ * @param request_id  the probe's request_id
+ * @param dest        where the probe went
+ * @return true if the reply answers that probe
+ */
+bool probe_reply_answers(const struct probe_reply *reply, const struct openvpn_sockaddr *from,
+                         uint64_t request_id, const struct openvpn_sockaddr *dest);
 
 /** what probe_request_check() made of a received message */
 enum probe_verdict
@@ -207,13 +222,13 @@ enum probe_verdict
  * do instead is left to the caller, which also builds the reply.
  *
  * @param payload      the message payload, consumed as it is read
- * @param now          the current time, UNIX seconds
+ * @param now_secs     the current time, UNIX seconds
  * @param window_secs  the largest difference allowed, in either direction
  * @param req          filled with the probe request unless the verdict is
  *                     PROBE_INVALID, so that a reply can echo its request_id
  * @return what the payload turned out to be
  */
-enum probe_verdict probe_request_check(struct buffer *payload, uint64_t now, uint64_t window_secs,
+enum probe_verdict probe_request_check(struct buffer *payload, uint64_t now_secs, uint64_t window_secs,
                                        struct probe_request *req);
 
 /**

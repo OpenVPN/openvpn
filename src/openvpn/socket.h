@@ -373,6 +373,12 @@ void link_socket_close(struct link_socket *sock);
 void sd_close(socket_descriptor_t *sd);
 #endif
 
+#ifdef TARGET_ANDROID
+/* Hand fd to the VPNService API to keep it out of the tunnel; a no-op for a
+ * local addr. */
+void protect_fd_nonlocal(int fd, const struct sockaddr *addr);
+#endif
+
 void bad_address_length(int actual, int expected);
 
 /* IPV4_INVALID_ADDR: returned by link_socket_current_remote()

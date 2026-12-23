@@ -296,6 +296,19 @@ struct buffer tls_wrap_control_v2_standalone(struct tls_wrap_ctx *ctx,
                                              const struct session_id *own_sid,
                                              const struct buffer *payload);
 
+struct probe_reply;
+
+/**
+ * Read the probe reply from a received datagram: a P_CONTROL_V2 packet holding
+ * one. Which probe it answers, by request_id and source address and port, is
+ * for the caller to check.
+ *
+ * @param packet   the datagram; consumed as it is read
+ * @param reply    filled with the probe reply on success
+ * @return true if the datagram is a well-formed probe reply
+ */
+bool probe_reply_from_packet(struct buffer *packet, struct probe_reply *reply);
+
 
 /**
  * Extracts a control channel message from buf and adjusts the size of

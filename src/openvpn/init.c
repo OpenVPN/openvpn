@@ -47,6 +47,7 @@
 #include "ssl_ncp.h"
 #include "tls_crypt.h"
 #include "forward.h"
+#include "probe_client.h"
 #include "auth_token.h"
 #include "mss.h"
 #include "mudp.h"
@@ -4368,6 +4369,14 @@ init_instance(struct context *c, const struct env_set *env, const unsigned int f
         {
             goto sig;
         }
+    }
+
+    /* Probe configured remotes and reorder them best-first (--server-probe);
+     * no-op otherwise. Must run before next_connection_entry() picks a remote. */
+    client_probe_and_order_remotes(c);
+    if (IS_SIG(c))
+    {
+        goto sig;
     }
 
     /* Resets all values to the initial values from the config where needed */

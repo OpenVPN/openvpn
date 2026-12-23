@@ -32,6 +32,7 @@
 #include <cmocka.h>
 
 #include "control_msg.h"
+#include "socket_util.h"
 #include "probe.h"
 #include "test_common.h"
 #include "test_probe.h"
@@ -505,19 +506,19 @@ test_probe_request_find_reply_tlv(void **state)
 void
 test_probe_timestamp_in_window(void **state)
 {
-    const uint64_t now = 1000000;
+    const uint64_t now_secs = 1000000;
     const uint64_t window = 30;
 
-    assert_true(probe_timestamp_in_window(now, now, window));
-    assert_true(probe_timestamp_in_window(now - window, now, window));
-    assert_true(probe_timestamp_in_window(now + window, now, window));
-    assert_false(probe_timestamp_in_window(now - window - 1, now, window));
-    assert_false(probe_timestamp_in_window(now + window + 1, now, window));
+    assert_true(probe_timestamp_in_window(now_secs, now_secs, window));
+    assert_true(probe_timestamp_in_window(now_secs - window, now_secs, window));
+    assert_true(probe_timestamp_in_window(now_secs + window, now_secs, window));
+    assert_false(probe_timestamp_in_window(now_secs - window - 1, now_secs, window));
+    assert_false(probe_timestamp_in_window(now_secs + window + 1, now_secs, window));
 
     /* a timestamp of 0, and one near the end of the range, must not wrap into
      * the window */
-    assert_false(probe_timestamp_in_window(0, now, window));
-    assert_false(probe_timestamp_in_window(UINT64_MAX, now, window));
+    assert_false(probe_timestamp_in_window(0, now_secs, window));
+    assert_false(probe_timestamp_in_window(UINT64_MAX, now_secs, window));
 }
 
 /* A well-formed request with a timestamp inside the window. */
@@ -527,12 +528,12 @@ test_probe_request_check_valid(void **state)
     struct gc_arena gc = gc_new();
     struct buffer buf = alloc_buf_gc(128, &gc);
 
-    const uint64_t now = 1000000;
-    const struct probe_request in = { .request_id = 1, .timestamp = now };
+    const uint64_t now_secs = 1000000;
+    const struct probe_request in = { .request_id = 1, .timestamp = now_secs };
     assert_true(probe_request_write(&buf, &in));
 
     struct probe_request req = { 0 };
-    assert_int_equal(probe_request_check(&buf, now, 30, &req), PROBE_OK);
+    assert_int_equal(probe_request_check(&buf, now_secs, 30, &req), PROBE_OK);
     assert_true(req.request_id == 1);
 
     gc_free(&gc);
@@ -546,12 +547,12 @@ test_probe_request_check_stale(void **state)
     struct gc_arena gc = gc_new();
     struct buffer buf = alloc_buf_gc(128, &gc);
 
-    const uint64_t now = 1000000;
-    const struct probe_request in = { .request_id = 7, .timestamp = now - 1000 };
+    const uint64_t now_secs = 1000000;
+    const struct probe_request in = { .request_id = 7, .timestamp = now_secs - 1000 };
     assert_true(probe_request_write(&buf, &in));
 
     struct probe_request req = { 0 };
-    assert_int_equal(probe_request_check(&buf, now, 30, &req), PROBE_STALE);
+    assert_int_equal(probe_request_check(&buf, now_secs, 30, &req), PROBE_STALE);
     assert_true(req.request_id == 7);
 
     gc_free(&gc);
@@ -717,6 +718,66 @@ test_rank_weighted_keeps_rtt_order_of_rest(void **state)
     assert_int_equal(r[0].index, 2); /* the only weighted entry wins the draw */
     assert_int_equal(r[1].index, 0); /* 20 ms before 30 ms */
     assert_int_equal(r[2].index, 1);
+}
+
+static struct openvpn_sockaddr
+sockaddr_v4(const char *ip, uint16_t port)
+{
+    struct openvpn_sockaddr a;
+    CLEAR(a);
+    a.addr.in4.sin_family = AF_INET;
+    a.addr.in4.sin_port = htons(port);
+    assert_int_equal(inet_pton(AF_INET, ip, &a.addr.in4.sin_addr), 1);
+    return a;
+}
+
+static struct openvpn_sockaddr
+sockaddr_v6(const char *ip, uint16_t port)
+{
+    struct openvpn_sockaddr a;
+    CLEAR(a);
+    a.addr.in6.sin6_family = AF_INET6;
+    a.addr.in6.sin6_port = htons(port);
+    assert_int_equal(inet_pton(AF_INET6, ip, &a.addr.in6.sin6_addr), 1);
+    return a;
+}
+
+/* A reply counts only with the probe's request_id, from the address and port
+ * the probe went to. */
+void
+test_probe_reply_answers(void **state)
+{
+    const struct probe_reply reply = { .request_id = 0x1122334455667788 };
+    const struct openvpn_sockaddr dest = sockaddr_v4("192.0.2.1", 1194);
+
+    struct openvpn_sockaddr from = dest;
+    assert_true(probe_reply_answers(&reply, &from, 0x1122334455667788, &dest));
+    assert_false(probe_reply_answers(&reply, &from, 0x1122334455667789, &dest));
+
+    from = sockaddr_v4("192.0.2.1", 1195);
+    assert_false(probe_reply_answers(&reply, &from, 0x1122334455667788, &dest));
+
+    from = sockaddr_v4("192.0.2.2", 1194);
+    assert_false(probe_reply_answers(&reply, &from, 0x1122334455667788, &dest));
+
+    from = sockaddr_v6("::ffff:192.0.2.1", 1194);
+    assert_false(probe_reply_answers(&reply, &from, 0x1122334455667788, &dest));
+}
+
+void
+test_probe_reply_answers_v6(void **state)
+{
+    const struct probe_reply reply = { .request_id = 42 };
+    const struct openvpn_sockaddr dest = sockaddr_v6("2001:db8::1", 1194);
+
+    struct openvpn_sockaddr from = sockaddr_v6("2001:db8::1", 1194);
+    assert_true(probe_reply_answers(&reply, &from, 42, &dest));
+
+    from = sockaddr_v6("2001:db8::2", 1194);
+    assert_false(probe_reply_answers(&reply, &from, 42, &dest));
+
+    from = sockaddr_v6("2001:db8::1", 1195);
+    assert_false(probe_reply_answers(&reply, &from, 42, &dest));
 }
 
 /* Responders rank ahead of non-responders regardless of index order. */

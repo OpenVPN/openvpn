@@ -48,6 +48,18 @@ openvpn_fd_set(socket_descriptor_t fd, fd_set *setp)
     FD_SET(fd, setp);
 #endif
 }
+
+/* FD_ISSET() for an fd that was added with openvpn_fd_set() */
+static inline bool
+openvpn_fd_isset(socket_descriptor_t fd, const fd_set *setp)
+{
+#ifndef _WIN32
+    return FD_ISSET((unsigned int)fd, setp); /* see openvpn_fd_set() */
+#else
+    return FD_ISSET(fd, setp);
+#endif
+}
+
 #undef FD_SET /* prevent direct use of FD_SET() */
 
 #endif        /* FD_MISC_H */

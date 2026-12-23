@@ -78,6 +78,10 @@ void test_probe_reply_find_missing(void **state);
 
 void test_probe_reply_find_request_tlv(void **state);
 
+void test_probe_reply_answers(void **state);
+
+void test_probe_reply_answers_v6(void **state);
+
 void test_rank_responder_before_nonresponder(void **state);
 
 void test_rank_by_priority(void **state);

@@ -1000,6 +1000,51 @@ test_write_control_auth_out_buf(void **ut_state)
     free_tas(&tas_server);
 }
 
+/* A reply packet as a server sends it: [opcode | key_id] [session id] [reply TLV]. */
+static struct buffer
+reply_packet(uint8_t opcode, uint64_t request_id, struct gc_arena *gc)
+{
+    struct buffer buf = alloc_buf_gc(128, gc);
+    const struct session_id sid = { { 1, 2, 3, 4, 5, 6, 7, 8 } };
+    const struct probe_reply reply = { .request_id = request_id, .priority = 3 };
+    assert_true(buf_write_u8(&buf, (uint8_t)(opcode << P_OPCODE_SHIFT)));
+    assert_true(session_id_write(&sid, &buf));
+    assert_true(probe_reply_write(&buf, &reply));
+    return buf;
+}
+
+/* A reply packet is read with its request_id and values. */
+static void
+test_probe_reply_from_packet(void **ut_state)
+{
+    struct gc_arena gc = gc_new();
+    struct probe_reply out = { 0 };
+
+    struct buffer buf = reply_packet(P_CONTROL_V2, 1003, &gc);
+    assert_true(probe_reply_from_packet(&buf, &out));
+    assert_true(out.request_id == 1003);
+    assert_int_equal(out.priority, 3);
+
+    gc_free(&gc);
+}
+
+/* Another opcode, or a packet too short for a session id, is no probe reply. */
+static void
+test_probe_reply_from_packet_rejects(void **ut_state)
+{
+    struct gc_arena gc = gc_new();
+    struct probe_reply out = { 0 };
+
+    struct buffer buf = reply_packet(P_CONTROL_V1, 1000, &gc);
+    assert_false(probe_reply_from_packet(&buf, &out));
+
+    buf = reply_packet(P_CONTROL_V2, 1000, &gc);
+    buf.len = (int)SID_SIZE; /* opcode and all but one session id byte */
+    assert_false(probe_reply_from_packet(&buf, &out));
+
+    gc_free(&gc);
+}
+
 static void
 test_extract_control_message(void **ut_state)
 {
@@ -1056,6 +1101,8 @@ main(void)
         cmocka_unit_test(test_control_v2_standalone_tls_auth),
         cmocka_unit_test(test_control_v2_standalone_tls_crypt),
         cmocka_unit_test(test_write_control_auth_out_buf),
+        cmocka_unit_test(test_probe_reply_from_packet),
+        cmocka_unit_test(test_probe_reply_from_packet_rejects),
         cmocka_unit_test(test_extract_control_message),
         cmocka_unit_test(test_tlv_write_u16_wire_format),
         cmocka_unit_test(test_tlv_header_roundtrip),
@@ -1090,6 +1137,8 @@ main(void)
         cmocka_unit_test(test_probe_reply_find_rejects_unknown_mandatory),
         cmocka_unit_test(test_probe_reply_find_missing),
         cmocka_unit_test(test_probe_reply_find_request_tlv),
+        cmocka_unit_test(test_probe_reply_answers),
+        cmocka_unit_test(test_probe_reply_answers_v6),
         cmocka_unit_test(test_rank_responder_before_nonresponder),
         cmocka_unit_test(test_rank_by_priority),
         cmocka_unit_test(test_rank_candidate_band),

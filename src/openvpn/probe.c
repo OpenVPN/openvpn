@@ -29,6 +29,7 @@
 #include "probe.h"
 #include "control_msg.h"
 #include "integer.h"
+#include "socket_util.h"
 
 bool
 probe_request_write(struct buffer *buf, const struct probe_request *r)
@@ -155,23 +156,30 @@ probe_reply_find(struct buffer *payload, struct probe_reply *reply)
 }
 
 bool
-probe_timestamp_in_window(uint64_t probe_ts, uint64_t now, uint64_t window_secs)
+probe_timestamp_in_window(uint64_t probe_ts, uint64_t now_secs, uint64_t window_secs)
 {
     /* both clocks are unsigned and either may be ahead, so subtract the
      * smaller from the larger rather than letting the difference wrap */
-    uint64_t diff = (now > probe_ts) ? (now - probe_ts) : (probe_ts - now);
+    uint64_t diff = (now_secs > probe_ts) ? (now_secs - probe_ts) : (probe_ts - now_secs);
     return diff <= window_secs;
 }
 
+bool
+probe_reply_answers(const struct probe_reply *reply, const struct openvpn_sockaddr *from,
+                    uint64_t request_id, const struct openvpn_sockaddr *dest)
+{
+    return reply->request_id == request_id && addr_port_match(from, dest);
+}
+
 enum probe_verdict
-probe_request_check(struct buffer *payload, uint64_t now, uint64_t window_secs,
+probe_request_check(struct buffer *payload, uint64_t now_secs, uint64_t window_secs,
                     struct probe_request *req)
 {
     if (!probe_request_find(payload, req))
     {
         return PROBE_INVALID;
     }
-    return probe_timestamp_in_window(req->timestamp, now, window_secs) ? PROBE_OK : PROBE_STALE;
+    return probe_timestamp_in_window(req->timestamp, now_secs, window_secs) ? PROBE_OK : PROBE_STALE;
 }
 
 /* Base ordering: responders before non-responders, then by priority (lower

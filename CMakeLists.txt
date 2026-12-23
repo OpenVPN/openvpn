@@ -358,7 +358,8 @@ function(add_library_deps target)
         if (WIN32)
             target_link_libraries(${target} PUBLIC
                 ws2_32.lib crypt32.lib fwpuclnt.lib iphlpapi.lib
-                wininet.lib setupapi.lib rpcrt4.lib wtsapi32.lib ncrypt.lib bcrypt.lib)
+                wininet.lib setupapi.lib rpcrt4.lib wtsapi32.lib ncrypt.lib bcrypt.lib
+                winmm.lib)
         endif ()
 
     endif ()
@@ -581,6 +582,8 @@ set(SOURCE_FILES
     src/openvpn/pool.h
     src/openvpn/probe.c
     src/openvpn/probe.h
+    src/openvpn/probe_client.c
+    src/openvpn/probe_client.h
     src/openvpn/proto.c
     src/openvpn/proto.h
     src/openvpn/proxy.c
