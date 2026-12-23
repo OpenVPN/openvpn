@@ -834,12 +834,6 @@ key_state_init(struct tls_session *session, struct key_state *ks)
 
     CLEAR(*ks);
 
-    /*
-     * Build TLS object that reads/writes ciphertext
-     * to/from memory BIOs.
-     */
-    key_state_ssl_init(&ks->ks_ssl, session->opt->ssl_ctx, session->opt->server, session);
-
     /* Set control-channel initiation mode */
     ks->initial_opcode = session->initial_opcode;
     session->initial_opcode = P_CONTROL_SOFT_RESET_V1;
@@ -857,9 +851,6 @@ key_state_init(struct tls_session *session, struct key_state *ks)
         session->key_id = 1;
     }
 
-    /* allocate key source material object */
-    ALLOC_OBJ_CLEAR(ks->key_src, struct key_source2);
-
     /* allocate reliability objects */
     ALLOC_OBJ_CLEAR(ks->send_reliable, struct reliable);
     ALLOC_OBJ_CLEAR(ks->rec_reliable, struct reliable);
@@ -867,7 +858,6 @@ key_state_init(struct tls_session *session, struct key_state *ks)
     ALLOC_OBJ_CLEAR(ks->lru_acks, struct reliable_ack);
 
     /* allocate buffers */
-    ks->plaintext_read_buf = alloc_buf(TLS_CHANNEL_BUF_SIZE);
     ks->plaintext_write_buf = alloc_buf(TLS_CHANNEL_BUF_SIZE);
     ks->ack_write_buf = alloc_buf(BUF_SIZE(&session->opt->frame));
     reliable_init(ks->send_reliable, BUF_SIZE(&session->opt->frame),
@@ -932,7 +922,10 @@ key_state_free(struct key_state *ks, bool clear)
     free(ks->lru_acks);
     if (ks->key_src)
     {
+        if (ks->key_src)
+    {
         secure_memzero(ks->key_src, sizeof(*ks->key_src));
+    }
     }
     free(ks->key_src);
 
@@ -1630,7 +1623,15 @@ tls_session_generate_data_channel_keys(struct tls_multi *multi, struct tls_sessi
     ks->state = S_GENERATED_KEYS;
 
 cleanup:
-    secure_memzero(ks->key_src, sizeof(*ks->key_src));
+    if (ks->key_src)
+    {
+        if (ks->key_src)
+    {
+        secure_memzero(ks->key_src, sizeof(*ks->key_src));
+    }
+        free(ks->key_src);
+        ks->key_src = NULL;
+    }
     return ret;
 }
 
@@ -1829,6 +1830,9 @@ key_state_soft_reset(struct tls_session *session)
     ks->must_die = now + session->opt->transition_window;    /* remaining lifetime of old key */
     key_state_free(ks_lame, false);
     *ks_lame = *ks;
+    key_state_ssl_free(&ks_lame->ks_ssl);
+    free_buf(&ks_lame->plaintext_read_buf);
+    free_buf(&ks_lame->plaintext_write_buf);
 
     key_state_init(session, ks);
     ks->session_id_remote = ks_lame->session_id_remote;
@@ -2286,7 +2290,10 @@ key_method_2_write(struct buffer *buf, struct tls_multi *multi, struct tls_sessi
 
 error:
     msg(D_TLS_ERRORS, "TLS Error: Key Method #2 write failed");
-    secure_memzero(ks->key_src, sizeof(*ks->key_src));
+    if (ks->key_src)
+    {
+        secure_memzero(ks->key_src, sizeof(*ks->key_src));
+    }
     return false;
 }
 
@@ -2506,7 +2513,10 @@ key_method_2_read(struct buffer *buf, struct tls_multi *multi, struct tls_sessio
 
 error:
     ks->authenticated = KS_AUTH_FALSE;
-    secure_memzero(ks->key_src, sizeof(*ks->key_src));
+    if (ks->key_src)
+    {
+        secure_memzero(ks->key_src, sizeof(*ks->key_src));
+    }
     if (up)
     {
         secure_memzero(up, sizeof(*up));
@@ -2536,7 +2546,7 @@ auth_deferred_expire_window(const struct tls_options *o)
  * @return if the state change was succesful
  */
 static bool
-session_move_pre_start(const struct tls_session *session, struct key_state *ks,
+session_move_pre_start(struct tls_session *session, struct key_state *ks,
                        bool skip_initial_send)
 {
     struct buffer *buf = reliable_get_buf_output_sequenced(ks->send_reliable);
@@ -2544,6 +2554,10 @@ session_move_pre_start(const struct tls_session *session, struct key_state *ks,
     {
         return false;
     }
+
+    key_state_ssl_init(&ks->ks_ssl, session->opt->ssl_ctx, session->opt->server, session);
+    ALLOC_OBJ_CLEAR(ks->key_src, struct key_source2);
+    ks->plaintext_read_buf = alloc_buf(TLS_CHANNEL_BUF_SIZE);
 
     ks->initial = now;
     ks->must_negotiate = now + session->opt->handshake_window;
