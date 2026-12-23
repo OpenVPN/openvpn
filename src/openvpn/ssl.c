@@ -1830,7 +1830,6 @@ key_state_soft_reset(struct tls_session *session)
     ks->must_die = now + session->opt->transition_window;    /* remaining lifetime of old key */
     key_state_free(ks_lame, false);
     *ks_lame = *ks;
-    key_state_ssl_free(&ks_lame->ks_ssl);
     free_buf(&ks_lame->plaintext_read_buf);
     free_buf(&ks_lame->plaintext_write_buf);
 
