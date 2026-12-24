@@ -323,7 +323,7 @@ port_from_servname(const char *servname)
     const struct servent *service = getservbyname(servname, NULL);
     if (service)
     {
-        return service->s_port;
+        return ntohs((uint16_t)service->s_port);
     }
 
     return 0;
