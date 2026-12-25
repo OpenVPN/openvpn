@@ -3789,7 +3789,7 @@ check_route6_option(struct options *options, char *p[], const msglvl_t msglevel,
     rol6_check_alloc(options);
     if (pull_mode)
     {
-        if (!ipv6_addr_safe_hexplusbits(p[1]))
+        if (!ipv6_addr_safe_hexplusbits(p[1], NULL))
         {
             msg(msglevel, "route-ipv6 parameter network/IP '%s' must be a valid address", p[1]);
             return false;
@@ -4409,7 +4409,7 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
         unsigned int netbits;
 
         VERIFY_PERMISSION(OPT_P_UP);
-        if (get_ipv6_addr(p[1], NULL, &netbits, msglevel) && ipv6_addr_safe(p[2]))
+        if (ipv6_addr_safe_hexplusbits(p[1], &netbits) && ipv6_addr_safe(p[2]))
         {
             if (netbits < 64 || netbits > 124)
             {
