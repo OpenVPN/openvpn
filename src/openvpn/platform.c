@@ -49,6 +49,12 @@
 #include <sys/prctl.h>
 #endif
 
+#if defined(TARGET_LINUX) && defined(HAVE_LINUX_LANDLOCK_H)
+#include <linux/landlock.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+#endif
+
 /* Redefine the top level directory of the filesystem
  * to restrict access to files for security */
 void
@@ -305,6 +311,39 @@ fallback:
 
     platform_group_set(group_state);
     platform_user_set(user_state);
+}
+
+bool
+platform_deny_exec(void)
+{
+#if defined(TARGET_LINUX) && defined(HAVE_LINUX_LANDLOCK_H) \
+    && defined(SYS_landlock_create_ruleset) && defined(SYS_landlock_restrict_self)
+    /* A ruleset without any rule denies what it handles for all files */
+    const struct landlock_ruleset_attr attr = {
+        .handled_access_fs = LANDLOCK_ACCESS_FS_EXECUTE,
+    };
+
+    /* This is an additional safeguard, so it is not an error if the kernel
+     * does not support it (before Linux 5.13, or disabled) */
+    const int fd = (int)syscall(SYS_landlock_create_ruleset, &attr, sizeof(attr), 0);
+    if (fd < 0)
+    {
+        msg(D_LOW | M_ERRNO, "NOTE: cannot deny the execution of programs, no Landlock support");
+        return false;
+    }
+
+    /* Landlock needs this, unless the process has CAP_SYS_ADMIN */
+    const bool ret = prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0
+                     && syscall(SYS_landlock_restrict_self, fd, 0) == 0;
+    if (!ret)
+    {
+        msg(M_WARN | M_ERRNO, "WARNING: cannot deny the execution of programs");
+    }
+    close(fd);
+    return ret;
+#else  /* no Landlock */
+    return false;
+#endif
 }
 
 /* Change process priority */

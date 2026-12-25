@@ -1125,6 +1125,37 @@ possibly_become_daemon(const struct options *options)
     return ret;
 }
 
+/**
+ * Check if OpenVPN will not execute any program after the initialization.
+ */
+static bool
+exec_not_needed(const struct context *c)
+{
+    /* Plug-ins may execute programs independently of --script-security */
+    if (c->options.plugin_list)
+    {
+        return false;
+    }
+
+    if (script_security() < SSEC_BUILT_IN)
+    {
+        return true;
+    }
+
+#ifdef ENABLE_SITNL
+    /* Interfaces and routes are configured without external programs. The
+     * default --dns-updown command is executed by a separate process if --user
+     * is set. This process has to be running already, unless there can't be
+     * any DNS settings. */
+    const struct dns_options *dns = &c->options.dns_options;
+    return script_security() == SSEC_BUILT_IN && c->persist.duri.required
+           && (!dns->updown || c->persist.duri.pid > 0 || (!c->options.pull && !dns->servers))
+           && !is_tun_afunix(c->options.dev_node);
+#else
+    return false;
+#endif
+}
+
 /*
  * Actually do UID/GID downgrade, chroot and SELinux context switching, if requested.
  */
@@ -1189,6 +1220,12 @@ do_uid_gid_chroot(struct context *c, bool no_delay)
             }
         }
 #endif
+
+        /* Let the kernel enforce that no program is executed from now on */
+        if (no_delay && exec_not_needed(c) && platform_deny_exec())
+        {
+            msg(M_INFO, "Execution of external programs denied");
+        }
 
         /* Privileges are going to be dropped by now (if requested), be sure
          * to prevent any future privilege dropping attempts from now on.

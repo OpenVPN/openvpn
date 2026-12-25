@@ -57,6 +57,12 @@
   command sources `dns_vars_file`, you can remove that, the variable is no
   longer set.
 
+* **Linux: no execution of programs after initialization**
+
+  If OpenVPN does not need to run external programs after the initialization,
+  the kernel now denies it (needs Landlock, Linux 5.13 or later). See
+  `--script-security` in the manual for the conditions.
+
 ## Maintainer-visible changes
 
 - The configure-time option `--enable-debug` is no longer  available
