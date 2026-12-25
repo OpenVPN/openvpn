@@ -8310,6 +8310,7 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
         }
         else if (streq(alg, "migrate"))
         {
+            VERIFY_PERMISSION(OPT_P_GENERAL);
             options->comp.alg = COMP_ALG_UNDEF;
             options->comp.flags = COMP_F_MIGRATE;
         }
