@@ -98,7 +98,7 @@ socks_username_password_auth(const struct socks_proxy_info *p, socket_descriptor
                              const struct event_timeout *server_poll_timeout,
                              volatile int *signal_received)
 {
-    char to_send[516];
+    uint8_t to_send[516];
     struct user_pass creds;
     bool ret = false;
 
@@ -109,17 +109,25 @@ socks_username_password_auth(const struct socks_proxy_info *p, socket_descriptor
         goto cleanup;
     }
 
-    if ((strlen(creds.username) > 255) || (strlen(creds.password) > 255))
+    const size_t ulen = strlen(creds.username);
+    const size_t plen = strlen(creds.password);
+    if ((ulen > UINT8_MAX) || (plen > UINT8_MAX))
     {
         msg(M_NONFATAL, "SOCKS username and/or password exceeds 255 characters.  "
                         "Authentication not possible.");
         goto cleanup;
     }
 
-    ASSERT(checked_snprintf(to_send, sizeof(to_send), "\x01%c%s%c%s",
-                            (int)strlen(creds.username), creds.username,
-                            (int)strlen(creds.password), creds.password));
-    if (!proxy_send(sd, to_send, strlen(to_send)))
+    size_t to_send_len = 0;
+    to_send[to_send_len++] = 0x01;
+    to_send[to_send_len++] = (uint8_t)ulen;
+    memcpy(to_send + to_send_len, creds.username, ulen);
+    to_send_len += ulen;
+    to_send[to_send_len++] = (uint8_t)plen;
+    memcpy(to_send + to_send_len, creds.password, plen);
+    to_send_len += plen;
+
+    if (!proxy_send(sd, to_send, to_send_len))
     {
         goto cleanup;
     }
@@ -338,7 +346,14 @@ establish_socks_proxy_passthru(const struct socks_proxy_info *p,
                                struct signal_info *sig_info)
 {
     char buf[270];
-    size_t len;
+    const size_t len = strlen(host);
+
+    if (len == 0 || len > UINT8_MAX)
+    {
+        msg(D_LINK_ERRORS,
+            "establish_socks_proxy_passthrough: host name length %zu is invalid for SOCKS5", len);
+        goto error;
+    }
 
     if (!socks_handshake(p, sd, server_poll_timeout, &sig_info->signal_received))
     {
@@ -350,10 +365,6 @@ establish_socks_proxy_passthru(const struct socks_proxy_info *p,
     buf[1] = '\x01'; /* CMD = 1 (CONNECT) */
     buf[2] = '\x00'; /* RSV */
     buf[3] = '\x03'; /* ATYP = 3 (DOMAINNAME) */
-
-    len = strlen(host);
-    len = (5 + len + 2 > sizeof(buf)) ? (sizeof(buf) - 5 - 2) : len;
-
     buf[4] = (char)len;
     memcpy(buf + 5, host, len);
 

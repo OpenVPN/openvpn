@@ -712,6 +712,7 @@ if (BUILD_TESTING)
         "test_pkt"
         "test_provider"
         "test_socket"
+        "test_socks"
         "test_ssl"
         "test_user_pass"
         "test_push_update_msg"
@@ -998,6 +999,10 @@ if (BUILD_TESTING)
 
     target_compile_definitions(test_dhcp PRIVATE DHCP_UNIT_TEST)
     target_sources(test_dhcp PRIVATE
+        tests/unit_tests/openvpn/mock_get_random.c
+        )
+
+    target_sources(test_socks PRIVATE
         tests/unit_tests/openvpn/mock_get_random.c
         )
 
