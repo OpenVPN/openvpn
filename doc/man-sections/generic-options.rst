@@ -319,6 +319,15 @@ which mode OpenVPN is configured as.
       Allow passwords to be passed to scripts via environmental
       variables (potentially unsafe).
 
+  On Linux with Landlock support, the kernel denies the execution of any
+  program after the initialization if OpenVPN does not need it anymore, so
+  that an attacker who gained control over the process cannot do it either.
+  This is the case with level :code:`0`, and with level :code:`1` if
+  ``--user`` is used and OpenVPN was not built to use iproute2. It is not
+  done with ``--plugin``, or with level :code:`1` if ``--dns-updown`` might
+  still have to be started. It cannot be undone by a :code:`SIGHUP`:
+  OpenVPN has to be stopped and started again after changing ``level``.
+
   OpenVPN releases before v2.3 also supported a ``method`` flag which
   indicated how OpenVPN should call external commands and scripts. This
   could be either :code:`execve` or :code:`system`. As of OpenVPN 2.3, this

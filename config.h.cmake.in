@@ -111,6 +111,9 @@
 /* Define to 1 if you have the <err.h> header file. */
 #cmakedefine HAVE_ERR_H
 
+/* Define to 1 if you have the <linux/landlock.h> header file. */
+#cmakedefine HAVE_LINUX_LANDLOCK_H
+
 /* Define to 1 if you have the <fcntl.h> header file. */
 #cmakedefine HAVE_FCNTL_H
 

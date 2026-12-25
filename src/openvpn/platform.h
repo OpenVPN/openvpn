@@ -86,6 +86,13 @@ bool platform_group_get(const char *groupname, struct platform_state_group *stat
 void platform_user_group_set(const struct platform_state_user *user_state,
                              const struct platform_state_group *group_state, struct context *c);
 
+/**
+ * Deny this process and its future children the execution of any program,
+ * if the platform supports it (Linux with Landlock). This cannot be undone.
+ *
+ * @return true if the execution of programs is denied now
+ */
+bool platform_deny_exec(void);
 
 void platform_chroot(const char *path);
 
