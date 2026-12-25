@@ -557,6 +557,7 @@ set(SOURCE_FILES
     src/openvpn/options_util.c
     src/openvpn/options_util.h
     src/openvpn/options_parse.c
+    src/openvpn/options_restore.c
     src/openvpn/options_show.c
     src/openvpn/options_show.h
     src/openvpn/options_string.c
@@ -708,6 +709,7 @@ if (BUILD_TESTING)
         "test_misc"
         "test_ncp"
         "test_options_parse"
+        "test_options_restore"
         "test_packet_id"
         "test_pkt"
         "test_provider"
@@ -897,6 +899,11 @@ if (BUILD_TESTING)
         src/openvpn/packet_id.c
         src/openvpn/ssl_util.c
         src/compat/compat-strsep.c
+        )
+
+    target_sources(test_options_restore PRIVATE
+        tests/unit_tests/openvpn/mock_get_random.c
+        src/openvpn/options_restore.c
         )
 
     target_sources(test_options_parse PRIVATE

@@ -122,7 +122,6 @@ struct route_ipv4
 #define RT_METRIC_DEFINED (1u << 2)
     struct route_ipv4 *next;
     unsigned int flags;
-    const struct route_option *option;
     in_addr_t network;
     in_addr_t netmask;
     in_addr_t gateway;
@@ -282,22 +281,6 @@ struct iroute_ipv6
  * @return boolean indicating whether local traffic should be blocked.
  */
 bool block_local_needed(const struct route_list *rl);
-
-struct route_option_list *new_route_option_list(struct gc_arena *a);
-
-struct route_ipv6_option_list *new_route_ipv6_option_list(struct gc_arena *a);
-
-struct route_option_list *clone_route_option_list(const struct route_option_list *src,
-                                                  struct gc_arena *a);
-
-struct route_ipv6_option_list *clone_route_ipv6_option_list(
-    const struct route_ipv6_option_list *src, struct gc_arena *a);
-
-void copy_route_option_list(struct route_option_list *dest, const struct route_option_list *src,
-                            struct gc_arena *a);
-
-void copy_route_ipv6_option_list(struct route_ipv6_option_list *dest,
-                                 const struct route_ipv6_option_list *src, struct gc_arena *a);
 
 void route_ipv6_clear_host_bits(struct route_ipv6 *r6);
 

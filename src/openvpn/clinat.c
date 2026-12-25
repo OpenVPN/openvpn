@@ -67,37 +67,6 @@ print_client_nat_list(const struct client_nat_option_list *list, msglvl_t msglev
     gc_free(&gc);
 }
 
-struct client_nat_option_list *
-new_client_nat_list(struct gc_arena *gc)
-{
-    struct client_nat_option_list *ret;
-    ALLOC_OBJ_CLEAR_GC(ret, struct client_nat_option_list, gc);
-    return ret;
-}
-
-struct client_nat_option_list *
-clone_client_nat_option_list(const struct client_nat_option_list *src, struct gc_arena *gc)
-{
-    struct client_nat_option_list *ret;
-    ALLOC_OBJ_GC(ret, struct client_nat_option_list, gc);
-    *ret = *src;
-    return ret;
-}
-
-void
-copy_client_nat_option_list(struct client_nat_option_list *dest,
-                            const struct client_nat_option_list *src)
-{
-    int i;
-    for (i = 0; i < src->n; ++i)
-    {
-        if (!add_entry(dest, &src->entries[i]))
-        {
-            break;
-        }
-    }
-}
-
 void
 add_client_nat_to_option_list(struct client_nat_option_list *dest, const char *type,
                               const char *network, const char *netmask, const char *foreign_network,

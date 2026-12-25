@@ -771,7 +771,7 @@ void
 context_gc_free(struct context *c)
 {
     gc_free(&c->c2.gc);
-    gc_free(&c->options.gc);
+    options_gc_free(&c->options);
     gc_free(&c->gc);
 }
 
@@ -4370,7 +4370,7 @@ init_instance(struct context *c, const struct env_set *env, const unsigned int f
     }
 
     /* Resets all values to the initial values from the config where needed */
-    pre_connect_restore(&c->options, &c->c2.gc);
+    pre_connect_restore(&c->options);
 
     /* map in current connection entry */
     next_connection_entry(c);

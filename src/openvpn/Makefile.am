@@ -116,6 +116,7 @@ openvpn_SOURCES = \
 	options_string.c options_string.h \
 	options_util.c options_util.h \
 	options_parse.c \
+	options_restore.c \
 	otime.c otime.h \
 	packet_id.c packet_id.h \
 	ping.c ping.h \
