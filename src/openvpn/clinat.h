@@ -46,14 +46,6 @@ struct client_nat_option_list
     struct client_nat_entry entries[MAX_CLIENT_NAT];
 };
 
-struct client_nat_option_list *new_client_nat_list(struct gc_arena *gc);
-
-struct client_nat_option_list *clone_client_nat_option_list(
-    const struct client_nat_option_list *src, struct gc_arena *gc);
-
-void copy_client_nat_option_list(struct client_nat_option_list *dest,
-                                 const struct client_nat_option_list *src);
-
 void print_client_nat_list(const struct client_nat_option_list *list, msglvl_t msglevel);
 
 void add_client_nat_to_option_list(struct client_nat_option_list *dest, const char *type,

@@ -806,6 +806,7 @@ init_options(struct options *o)
 {
     CLEAR(*o);
     gc_init(&o->gc);
+    gc_init(&o->pull_gc);
     gc_init(&o->dns_options.gc);
 
     o->mode = MODE_POINT_TO_POINT;
@@ -915,8 +916,7 @@ uninit_options(struct options *o)
         CLEAR(*o->remote_list);
     }
 
-    gc_free(&o->gc);
-    gc_free(&o->dns_options.gc);
+    options_gc_free(o);
 }
 
 static void

@@ -29,51 +29,100 @@
 #include "options.h"
 #include "push.h"
 
+/*
+ * After the configuration is saved, even the first route in an initially
+ * empty list belongs to this connection, not to the saved options.
+ */
+static struct gc_arena *
+list_gc(struct options *o)
+{
+    return o->pre_connect ? &o->pull_gc : &o->gc;
+}
+
+void
+rol_check_alloc(struct options *o)
+{
+    if (!o->routes)
+    {
+        struct gc_arena *gc = list_gc(o);
+        ALLOC_OBJ_CLEAR_GC(o->routes, struct route_option_list, gc);
+        o->routes->gc = gc;
+    }
+}
+
+void
+rol6_check_alloc(struct options *o)
+{
+    if (!o->routes_ipv6)
+    {
+        struct gc_arena *gc = list_gc(o);
+        ALLOC_OBJ_CLEAR_GC(o->routes_ipv6, struct route_ipv6_option_list, gc);
+        o->routes_ipv6->gc = gc;
+    }
+}
+
+void
+cnol_check_alloc(struct options *o)
+{
+    if (!o->client_nat)
+    {
+        ALLOC_OBJ_CLEAR_GC(o->client_nat, struct client_nat_option_list, list_gc(o));
+    }
+}
+
 void
 options_detach(struct options *o)
 {
-    /* The options struct carries two gc_arena's (one generic and one specific
-     * to the DNS settings), which the by-value options
-     * copy in inherit_context_child()/inherit_context_top() shares with the
-     * source.
-     *
-     * Detach both (i.e. re-initialize them), otherwise child's call of
-     * gc_free() (or context teardown) would free allocations the source
-     * context still references, leading to a use-after-free (and subsequent
-     * double-free).
-     */
+    /* A shallow copy borrows the immutable snapshot, but must never
+     * reset or release its parent's allocations. */
     gc_detach(&o->gc);
+    gc_detach(&o->pull_gc);
     gc_detach(&o->dns_options.gc);
     o->routes = NULL;
+    o->routes_ipv6 = NULL;
     o->client_nat = NULL;
     clone_push_list(o);
 }
 
-void
-rol_check_alloc(struct options *options)
+static struct route_option_list *
+clone_route_option_list(const struct route_option_list *src, struct gc_arena *gc)
 {
-    if (!options->routes)
+    if (!src)
     {
-        options->routes = new_route_option_list(&options->gc);
+        return NULL;
     }
+    struct route_option_list *list;
+    ALLOC_OBJ_GC(list, struct route_option_list, gc);
+    *list = *src;
+    list->gc = gc;
+    return list;
 }
 
-void
-rol6_check_alloc(struct options *options)
+static struct route_ipv6_option_list *
+clone_route_ipv6_option_list(const struct route_ipv6_option_list *src, struct gc_arena *gc)
 {
-    if (!options->routes_ipv6)
+    if (!src)
     {
-        options->routes_ipv6 = new_route_ipv6_option_list(&options->gc);
+        return NULL;
     }
+    struct route_ipv6_option_list *list;
+    ALLOC_OBJ_GC(list, struct route_ipv6_option_list, gc);
+    *list = *src;
+    list->gc = gc;
+    return list;
 }
 
-void
-cnol_check_alloc(struct options *options)
+static struct client_nat_option_list *
+clone_client_nat_option_list(const struct client_nat_option_list *src, struct gc_arena *gc)
 {
-    if (!options->client_nat)
+    if (!src)
     {
-        options->client_nat = new_client_nat_list(&options->gc);
+        return NULL;
     }
+    struct client_nat_option_list *list;
+    ALLOC_OBJ_GC(list, struct client_nat_option_list, gc);
+    *list = *src;
+    return list;
 }
 
 static struct dns_domain *
@@ -130,107 +179,65 @@ clone_dns_options(const struct dns_options *o, struct gc_arena *gc)
 }
 
 /*
- * Save/Restore certain option defaults before --pull is applied.
+ * Freeze the configuration before the first pull. Subsequent connections
+ * prepend routes to a shared, read-only tail using their own list heads.
+ * DNS merging rewrites links, so the snapshot needs copies of those nodes.
  */
-
 void
 pre_connect_save(struct options *o)
 {
-    ALLOC_OBJ_CLEAR_GC(o->pre_connect, struct options_pre_connect, &o->gc);
-    o->pre_connect->tuntap_options = o->tuntap_options;
-    o->pre_connect->tuntap_options_defined = true;
-    o->pre_connect->foreign_option_index = o->foreign_option_index;
+    ASSERT(!o->pre_connect);
+    struct options_pre_connect *pp;
+    ALLOC_OBJ_CLEAR_GC(pp, struct options_pre_connect, &o->gc);
+    pp->tuntap_options = o->tuntap_options;
+    pp->foreign_option_index = o->foreign_option_index;
+    pp->routes = clone_route_option_list(o->routes, &o->gc);
+    pp->routes_ipv6 = clone_route_ipv6_option_list(o->routes_ipv6, &o->gc);
+    pp->client_nat = clone_client_nat_option_list(o->client_nat, &o->gc);
 
-    if (o->routes)
-    {
-        o->pre_connect->routes = clone_route_option_list(o->routes, &o->gc);
-        o->pre_connect->routes_defined = true;
-    }
-    if (o->routes_ipv6)
-    {
-        o->pre_connect->routes_ipv6 = clone_route_ipv6_option_list(o->routes_ipv6, &o->gc);
-        o->pre_connect->routes_ipv6_defined = true;
-    }
-    if (o->client_nat)
-    {
-        o->pre_connect->client_nat = clone_client_nat_option_list(o->client_nat, &o->gc);
-        o->pre_connect->client_nat_defined = true;
-    }
+    pp->ifconfig_local = o->ifconfig_local;
+    pp->ifconfig_ipv6_local = o->ifconfig_ipv6_local;
 
-    o->pre_connect->ifconfig_local = o->ifconfig_local;
-    o->pre_connect->ifconfig_ipv6_local = o->ifconfig_ipv6_local;
+    pp->route_default_gateway = o->route_default_gateway;
+    pp->route_ipv6_default_gateway = o->route_ipv6_default_gateway;
 
-    o->pre_connect->route_default_gateway = o->route_default_gateway;
-    o->pre_connect->route_ipv6_default_gateway = o->route_ipv6_default_gateway;
-
-    o->pre_connect->dns_options = clone_dns_options(&o->dns_options, &o->gc);
+    pp->dns_options = clone_dns_options(&o->dns_options, &o->gc);
 
     /* NCP related options that can be overwritten by a push */
-    o->pre_connect->ciphername = o->ciphername;
-    o->pre_connect->authname = o->authname;
+    pp->ciphername = o->ciphername;
+    pp->authname = o->authname;
 
     /* Ping related options should be reset to the config values on reconnect */
-    o->pre_connect->ping_rec_timeout = o->ping_rec_timeout;
-    o->pre_connect->ping_rec_timeout_action = o->ping_rec_timeout_action;
-    o->pre_connect->ping_send_timeout = o->ping_send_timeout;
+    pp->ping_rec_timeout = o->ping_rec_timeout;
+    pp->ping_rec_timeout_action = o->ping_rec_timeout_action;
+    pp->ping_send_timeout = o->ping_send_timeout;
 
     /* Miscellaneous Options */
-    o->pre_connect->comp = o->comp;
+    pp->comp = o->comp;
+
+    o->pre_connect = pp;
 }
 
 void
-pre_connect_restore(struct options *o, struct gc_arena *gc)
+pre_connect_restore(struct options *o)
 {
     const struct options_pre_connect *pp = o->pre_connect;
     if (pp)
     {
-        CLEAR(o->tuntap_options);
-        if (pp->tuntap_options_defined)
-        {
-            o->tuntap_options = pp->tuntap_options;
-        }
-
-        if (pp->routes_defined)
-        {
-            rol_check_alloc(o);
-            copy_route_option_list(o->routes, pp->routes, gc);
-        }
-        else
-        {
-            o->routes = NULL;
-        }
-
-        if (pp->routes_ipv6_defined)
-        {
-            rol6_check_alloc(o);
-            copy_route_ipv6_option_list(o->routes_ipv6, pp->routes_ipv6, gc);
-        }
-        else
-        {
-            o->routes_ipv6 = NULL;
-        }
+        /* Drop the previous view, including lists first allocated by a
+         * push. A DNS-only update must not reset the connection arena. */
+        gc_reset(&o->dns_options.gc);
+        gc_reset(&o->pull_gc);
+        o->tuntap_options = pp->tuntap_options;
+        o->routes = clone_route_option_list(pp->routes, &o->pull_gc);
+        o->routes_ipv6 = clone_route_ipv6_option_list(pp->routes_ipv6, &o->pull_gc);
+        o->client_nat = clone_client_nat_option_list(pp->client_nat, &o->pull_gc);
 
         o->ifconfig_local = pp->ifconfig_local;
         o->ifconfig_ipv6_local = pp->ifconfig_ipv6_local;
-
         o->route_default_gateway = pp->route_default_gateway;
         o->route_ipv6_default_gateway = pp->route_ipv6_default_gateway;
-
-        /* Free DNS options and reset them to pre-pull state */
-        gc_free(&o->dns_options.gc);
-        struct gc_arena dns_gc = gc_new();
-        o->dns_options = clone_dns_options(&pp->dns_options, &dns_gc);
-        o->dns_options.gc = dns_gc;
-
-        if (pp->client_nat_defined)
-        {
-            cnol_check_alloc(o);
-            copy_client_nat_option_list(o->client_nat, pp->client_nat);
-        }
-        else
-        {
-            o->client_nat = NULL;
-        }
+        o->dns_options = clone_dns_options(&pp->dns_options, &o->pull_gc);
 
         o->foreign_option_index = pp->foreign_option_index;
 

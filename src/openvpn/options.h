@@ -63,23 +63,19 @@ extern const char title_string[];
 /* certain options are saved before --pull modifications are applied */
 struct options_pre_connect
 {
-    bool tuntap_options_defined;
     struct tuntap_options tuntap_options;
 
     const char *ifconfig_local;
     const char *ifconfig_ipv6_local;
 
-    bool routes_defined;
-    struct route_option_list *routes;
+    const struct route_option_list *routes;
 
-    bool routes_ipv6_defined;
-    struct route_ipv6_option_list *routes_ipv6;
+    const struct route_ipv6_option_list *routes_ipv6;
 
     const char *route_default_gateway;
     const char *route_ipv6_default_gateway;
 
-    bool client_nat_defined;
-    struct client_nat_option_list *client_nat;
+    const struct client_nat_option_list *client_nat;
 
     struct dns_options dns_options;
 
@@ -262,7 +258,10 @@ enum options_mode
 /* Command line options */
 struct options
 {
+    /* Configuration, including the read-only pre_connect snapshot. */
     struct gc_arena gc;
+    /* Mutable copies and route parameters until the next restore. */
+    struct gc_arena pull_gc;
 
     /* first config file */
     const char *config;
@@ -565,7 +564,7 @@ struct options
     const char *auth_user_pass_file;
     bool auth_user_pass_file_inline;
     bool auth_user_pass_username_only;
-    struct options_pre_connect *pre_connect;
+    const struct options_pre_connect *pre_connect;
 
     int scheduled_exit_interval;
 
@@ -933,7 +932,16 @@ bool options_postprocess_pull(struct options *o, struct env_set *es);
 
 void pre_connect_save(struct options *o);
 
-void pre_connect_restore(struct options *o, struct gc_arena *gc);
+void pre_connect_restore(struct options *o);
+
+/* Contexts can borrow the parent's connection and remote lists. */
+static inline void
+options_gc_free(struct options *o)
+{
+    gc_free(&o->dns_options.gc);
+    gc_free(&o->pull_gc);
+    gc_free(&o->gc);
+}
 
 bool apply_push_options(struct context *c, struct options *options, struct buffer *buf,
                         uint64_t permission_mask, uint64_t *option_types_found,

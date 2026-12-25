@@ -295,8 +295,7 @@ test_read_config(void **state)
     expect_uint_value(add_option, is_inline, 1);
     read_single_config(&o, "<inlineopt>\n" A_TIMES_256 A_TIMES_256 A_TIMES_256 A_TIMES_256 A_TIMES_256 "\n</inlineopt>");
 
-    gc_free(&o.gc);
-    gc_free(&o.dns_options.gc);
+    options_gc_free(&o);
 }
 
 int
