@@ -931,6 +931,8 @@ void options_postprocess(struct options *options, struct env_set *es);
 
 bool options_postprocess_pull(struct options *o, struct env_set *es);
 
+void pre_connect_save(struct options *o);
+
 void pre_connect_restore(struct options *o, struct gc_arena *gc);
 
 bool apply_push_options(struct context *c, struct options *options, struct buffer *buf,
@@ -944,6 +946,10 @@ void options_server_import(struct options *o, const char *filename, msglvl_t msg
                            struct env_set *es);
 
 void rol_check_alloc(struct options *options);
+
+void rol6_check_alloc(struct options *options);
+
+void cnol_check_alloc(struct options *options);
 
 int parse_line(const char *line, char *p[], const int n, const char *file, const int line_num,
                msglvl_t msglevel, struct gc_arena *gc);
