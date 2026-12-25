@@ -298,12 +298,68 @@ test_read_config(void **state)
     options_gc_free(&o);
 }
 
+static void
+test_push_token_lifetime(void **state)
+{
+    struct options_pre_connect saved = { 0 };
+    struct options o = { 0 };
+    o.pre_connect = &saved;
+    uint64_t found = 0;
+    struct buffer buf = string_alloc_buf("route 192.0.2.1,route-ipv6 2001:db8::/64", &o.gc);
+    const struct gc_entry *config = o.gc.list;
+    expect_function_calls(add_option, 2);
+    expect_any_count(add_option, p, 2);
+    expect_any_count(add_option, is_inline, 2);
+    assert_true(apply_push_options(NULL, &o, &buf, OPT_P_DEFAULT, &found, NULL, false));
+    assert_ptr_equal(o.gc.list, config);
+    assert_true(gc_defined(&o.pull_gc));
+
+    gc_reset(&o.pull_gc);
+    buf = string_alloc_buf("route 198.51.100.0 255.255.255.0", &o.gc);
+    config = o.gc.list;
+    assert_true(apply_push_options(NULL, &o, &buf, OPT_P_DEFAULT, &found, NULL, true));
+    assert_ptr_equal(o.gc.list, config);
+    assert_true(gc_defined(&o.pull_gc));
+    options_gc_free(&o);
+}
+
+static void
+test_push_mixed_lifetimes(void **state)
+{
+    struct options o = { 0 };
+    struct options_pre_connect saved = { 0 };
+    uint64_t found = 0;
+    struct gc_arena input = gc_new();
+    struct buffer buf = string_alloc_buf("route 192.0.2.1", &input);
+    expect_function_calls(add_option, 3);
+    expect_any_count(add_option, p, 3);
+    expect_any_count(add_option, is_inline, 3);
+
+    /* A temporary options instance has no snapshot to restore. */
+    assert_true(apply_push_options(NULL, &o, &buf, OPT_P_DEFAULT, &found, NULL, false));
+    assert_true(gc_defined(&o.gc));
+    assert_false(gc_defined(&o.pull_gc));
+    options_gc_free(&o);
+
+    o.pre_connect = &saved;
+    buf = string_alloc_buf("client-nat snat 192.0.2.0 255.255.255.0 198.51.100.0,ping 10",
+                           &input);
+    assert_true(apply_push_options(NULL, &o, &buf, OPT_P_DEFAULT, &found, NULL, false));
+    gc_free(&input);
+    assert_true(gc_defined(&o.pull_gc));
+    gc_reset(&o.pull_gc);
+    assert_true(gc_defined(&o.gc));
+    options_gc_free(&o);
+}
+
 int
 main(void)
 {
     const struct CMUnitTest tests[] = {
         cmocka_unit_test(test_parse_line),
         cmocka_unit_test(test_read_config),
+        cmocka_unit_test(test_push_token_lifetime),
+        cmocka_unit_test(test_push_mixed_lifetimes),
     };
 
     return cmocka_run_group_tests_name("options_parse", tests, NULL, NULL);
