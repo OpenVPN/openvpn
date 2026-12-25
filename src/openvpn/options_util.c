@@ -266,8 +266,8 @@ check_push_update_option_flags(char *line, size_t *i, uint64_t *flags)
         else
         {
             msg(M_WARN, "Pushed option is not updatable: '%s'.", line);
-            return false;
         }
+        return false;
     }
 
     return true;

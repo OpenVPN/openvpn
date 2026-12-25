@@ -92,8 +92,8 @@ bool apply_pull_filter(const struct options *o, char *line);
  * - Determines if the options are updatable.
  * - Checks for the presence of the `-` flag, which indicates that the option
  *   should be removed.
- * - Checks for the `?` flag, which marks the option as optional and suppresses
- *   errors if the client cannot update it.
+ * - Checks for the `?` flag, which marks the option as dispensable: a client
+ *   that cannot update the option skips it instead of failing the push.
  * - Increase the value pointed by 'i' when we encounter the `'-'` and `'?'` flags
  *   after validating them and updating the appropriate flags in the `flags` variable.
  * - `-?option`, `-option`, `?option` are valid formats, `?-option` is not a valid format.
@@ -106,11 +106,13 @@ bool apply_pull_filter(const struct options *o, char *line);
  *              - `PUSH_OPT_TO_REMOVE`: Set if the `-` flag is present.
  *              - `PUSH_OPT_OPTIONAL`: Set if the `?` flag is present.
  *
- * @return true if the flags and option combination are valid.
+ * @return true if the flags and option combination are valid and the option is
+ *         updatable.
  * @return false if:
  *         - The `-` and `?` flags are not formatted correctly.
  *         - The `line` parameter is empty or `NULL`.
- *         - The `?` flag is absent and the option is not updatable.
+ *         - The option is not updatable. The caller skips the option when the
+ *           `?` flag is present and fails the push otherwise.
  */
 bool check_push_update_option_flags(char *line, size_t *i, uint64_t *flags);
 
