@@ -50,9 +50,12 @@ send_push_reply_auth_token(struct tls_multi *multi)
 {
 }
 
+static const char *last_client_reason;
+
 void
 auth_set_client_reason(struct tls_multi *multi, const char *reason)
 {
+    last_client_reason = reason;
 }
 
 static const char *now0key0 =
@@ -118,6 +121,7 @@ setup(void **state)
 
     CLEAR(last_session_id_value);
     last_session_state_value = NULL;
+    last_client_reason = NULL;
 
     return 0;
 }
@@ -472,6 +476,36 @@ auth_token_test_key_load(void **state)
     assert_false(verify_auth_token(&ctx->up, &ctx->multi, ctx->session));
 }
 
+static void
+auth_token_test_session_mismatch_preserves_state(void **state)
+{
+    struct test_context *ctx = (struct test_context *)*state;
+
+    /* Generate a valid empty-user token under session A */
+    now = 1000;
+    strcpy(ctx->up.username, "");
+    generate_auth_token(&ctx->up, &ctx->multi);
+    char empty_user_token[USER_PASS_LEN];
+    strlcpy(empty_user_token, ctx->multi.auth_token, sizeof(empty_user_token));
+
+    /* Switch multi->auth_token_initial to a different session ID (session B) */
+    wipe_auth_token(&ctx->multi);
+    ctx->multi.auth_token_initial = strdup(now0key0);
+    assert_non_null(ctx->multi.auth_token_initial);
+
+    /* Advance clock so the token is also expired, and supply a real username */
+    now = 5000;
+    strcpy(ctx->up.username, "alice");
+    strcpy(ctx->up.password, empty_user_token);
+    last_client_reason = NULL;
+
+    /* Session ID mismatch must reject without wiping up->username or setting
+     * a misleading "SESSION: token expired" client reason. */
+    assert_int_equal(verify_auth_token(&ctx->up, &ctx->multi, ctx->session), 0);
+    assert_string_equal(ctx->up.username, "alice");
+    assert_null(last_client_reason);
+}
+
 int
 main(void)
 {
@@ -486,6 +520,8 @@ main(void)
         cmocka_unit_test_setup_teardown(auth_token_test_key_load, setup, teardown),
         cmocka_unit_test_setup_teardown(auth_token_test_timeout, setup, teardown),
         cmocka_unit_test_setup_teardown(auth_token_test_session_mismatch, setup, teardown),
+        cmocka_unit_test_setup_teardown(auth_token_test_session_mismatch_preserves_state, setup,
+                                        teardown),
         cmocka_unit_test(auth_token_test_is_auth_token),
     };
 

@@ -360,13 +360,30 @@ verify_auth_token(struct user_pass *up, struct tls_multi *multi, struct tls_sess
     {
         ret |= AUTH_TOKEN_HMAC_OK;
         ret |= AUTH_TOKEN_VALID_EMPTYUSER;
-        /* overwrite the username of the client with the empty one */
-        strcpy(up->username, "");
     }
     else
     {
         msg(M_WARN, "--auth-gen-token: HMAC on token from client failed (%s)", up->username);
         return 0;
+    }
+
+    /* Check that we do have the same session ID in the token as in our stored
+     * auth-token to ensure that it did not change.
+     * This also compares the prefix and session part of the
+     * tokens, which should be identical if the session ID stayed the same */
+    if (multi->auth_token_initial
+        && memcmp_constant_time(multi->auth_token_initial, up->password,
+                                strlen(SESSION_ID_PREFIX) + AUTH_TOKEN_SESSION_ID_BASE64_LEN))
+    {
+        msg(M_WARN, "--auth-gen-token: session id in token changed (Rejecting "
+                    "token.");
+        return 0;
+    }
+
+    if (ret & AUTH_TOKEN_VALID_EMPTYUSER)
+    {
+        /* overwrite the username of the client with the empty one */
+        strcpy(up->username, "");
     }
 
     /* Accept session tokens only if their timestamp is in the acceptable range
@@ -405,18 +422,6 @@ verify_auth_token(struct user_pass *up, struct tls_multi *multi, struct tls_sess
         msg(M_INFO, "--auth-gen-token: auth-token from client expired");
     }
 
-    /* Check that we do have the same session ID in the token as in our stored
-     * auth-token to ensure that it did not change.
-     * This also compares the prefix and session part of the
-     * tokens, which should be identical if the session ID stayed the same */
-    if (multi->auth_token_initial
-        && memcmp_constant_time(multi->auth_token_initial, up->password,
-                                strlen(SESSION_ID_PREFIX) + AUTH_TOKEN_SESSION_ID_BASE64_LEN))
-    {
-        msg(M_WARN, "--auth-gen-token: session id in token changed (Rejecting "
-                    "token.");
-        ret = 0;
-    }
     return ret;
 }
 
