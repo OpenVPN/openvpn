@@ -3459,6 +3459,21 @@ multi_process_incoming_dco(dco_context_t *dco)
 }
 #endif /* if defined(ENABLE_DCO) */
 
+/* Queue the reply for encryption on the same client connection. */
+static bool
+multi_block_ipv6(struct multi_context *m)
+{
+    struct context *c = &m->pending->context;
+    struct buffer reply;
+    if (!block_ipv6(c, &c->c2.to_tun, &reply))
+    {
+        return false;
+    }
+    c->c2.to_tun.len = 0;
+    multi_unicast(m, &reply, m->pending);
+    return true;
+}
+
 /**
  * Process incoming data packet from clients.
  *
@@ -3497,6 +3512,12 @@ multi_process_incoming_link_data(struct multi_context *m, bool floated, struct l
         if (!(mroute_flags & MROUTE_EXTRACT_SUCCEEDED))
         {
             c->c2.to_tun.len = 0;
+        }
+        /* A pushed IPv6 address need not be in the server's routing table.
+         * Reply only to the sender, without forwarding the original packet. */
+        else if (multi_block_ipv6(m))
+        {
+            return;
         }
         /* make sure that source address is associated with this client */
         else if (multi_get_instance_by_virtual_addr(m, &src, true) != m->pending)
@@ -3570,6 +3591,10 @@ multi_process_incoming_link_data(struct multi_context *m, bool floated, struct l
         {
             if (multi_learn_addr(m, m->pending, &src, 0) == m->pending)
             {
+                if (multi_block_ipv6(m))
+                {
+                    return;
+                }
                 /* check for broadcast */
                 if (m->enable_c2c)
                 {
@@ -3773,7 +3798,7 @@ multi_get_queue(struct mbuf_set *ms)
 
     if (mbuf_extract_item(ms, &item)) /* cleartext IP packet */
     {
-        unsigned int pip_flags = PIPV4_PASSTOS | PIPV6_ICMP_NOHOST_SERVER;
+        unsigned int pip_flags = PIPV4_PASSTOS;
 
 #ifdef USE_COMP
         /* the compression byte swap changes the packet in place, so

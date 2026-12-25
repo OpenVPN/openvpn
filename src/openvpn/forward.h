@@ -338,9 +338,9 @@ void reschedule_multi_process(struct context *c);
 #define PIP_OUTGOING              (1u << 2)
 #define PIPV4_EXTRACT_DHCP_ROUTER (1u << 3)
 #define PIPV4_CLIENT_NAT          (1u << 4)
-#define PIPV6_ICMP_NOHOST_CLIENT  (1u << 5)
-#define PIPV6_ICMP_NOHOST_SERVER  (1u << 6)
 
+/** Return true if --block-ipv6 consumes the packet. The caller routes the reply. */
+bool block_ipv6(struct context *c, const struct buffer *buf, struct buffer *reply);
 
 void process_ip_header(struct context *c, unsigned int flags, struct buffer *buf,
                        struct link_socket *sock);
