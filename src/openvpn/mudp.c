@@ -507,10 +507,23 @@ multi_get_create_instance_udp(struct multi_context *m, bool *floated, struct lin
 
         mi = multi_get_instance_udp_control(m);
 
-        /* we have no existing multi instance for this connection, control
-         * packets can create a session. Data packets cannot */
-        if (!mi)
+        if (mi)
         {
+            if (!link_socket_actual_match(&mi->context.c2.from, &m->top.c2.from))
+            {
+                struct gc_arena gc = gc_new();
+                msg(D_TLS_ERRORS,
+                    "TLS Error: Received control packet for %s from unexpected IP addr: %s",
+                    multi_instance_string(mi, false, &gc),
+                    print_link_socket_actual(&m->top.c2.from, &gc));
+                gc_free(&gc);
+                return NULL;
+            }
+        }
+        else
+        {
+            /* we have no existing multi instance for this connection, control
+             * packets can create a session. Data packets cannot */
             mi = handle_connection_attempt(m, sock, &real);
         }
     }
