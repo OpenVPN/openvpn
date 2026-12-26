@@ -471,7 +471,14 @@ openvpn_plugin_open_v3(const int v3structver, struct openvpn_plugin_args_open_in
      */
     pid = fork();
 
-    if (pid)
+    if (pid < 0)
+    {
+        plugin_log(PLOG_ERR | PLOG_ERRNO, MODULE, "fork failed");
+        close(fd[0]);
+        close(fd[1]);
+        goto error;
+    }
+    else if (pid)
     {
         int status;
 
