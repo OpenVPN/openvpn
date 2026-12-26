@@ -369,7 +369,14 @@ openvpn_plugin_func_v1(openvpn_plugin_handle_t handle, const int type, const cha
          */
         pid = fork();
 
-        if (pid)
+        if (pid < 0)
+        {
+            warn("DOWN-ROOT: fork failed");
+            close(fd[0]);
+            close(fd[1]);
+            return OPENVPN_PLUGIN_FUNC_ERROR;
+        }
+        else if (pid)
         {
             int status;
 
