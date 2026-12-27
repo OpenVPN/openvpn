@@ -363,6 +363,12 @@ void link_socket_init_phase2(struct context *c, struct link_socket *sock);
 
 void do_preresolve(struct context *c);
 
+/**
+ * Free \c *ai unless it is a cached entry, and set it to NULL. Cached
+ * entries are freed with the context gc, never with freeaddrinfo().
+ */
+void free_addrinfo_unless_cached(const struct cached_dns_entry *dns_cache, struct addrinfo **ai);
+
 void link_socket_close(struct link_socket *sock);
 
 void sd_close(socket_descriptor_t *sd);
