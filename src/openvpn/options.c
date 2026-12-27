@@ -1024,6 +1024,8 @@ delete_all_dhcp_fo(struct options *o, struct env_item **list)
 
     for (current = *list, prev = NULL; current != NULL; current = current->next)
     {
+        bool removed = false;
+
         if (!strncmp(current->string, "foreign_option_", sizeof("foreign_option_") - 1))
         {
             const char *tmp_value = strchr(current->string, '=');
@@ -1040,10 +1042,17 @@ delete_all_dhcp_fo(struct options *o, struct env_item **list)
                         *list = current->next;
                     }
                     o->foreign_option_index--;
+                    removed = true;
                 }
             }
         }
-        prev = current;
+
+        /* prev must stay at the last item still in the list: unlinking the
+         * next match through an item we just unlinked does not take it out */
+        if (!removed)
+        {
+            prev = current;
+        }
     }
 }
 #endif /* if !defined(TARGET_ANDROID) */
