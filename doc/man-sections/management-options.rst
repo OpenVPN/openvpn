@@ -12,7 +12,7 @@ server and client mode operations.
 
     management socket-name unix          #
     management socket-name unix pw-file  # (recommended)
-    management IP port                   # (INSECURE)
+    management IP port                   # (DEPRECATED, INSECURE)
     management IP port pw-file           #
 
   ``pw-file``, if specified, is a password file where the password must
@@ -37,7 +37,11 @@ server and client mode operations.
   will be able to manage and control (and interfere with) the OpenVPN
   process. It is also strongly recommended to set IP to 127.0.0.1
   (localhost) to restrict accessibility of the management server to local
-  clients.
+  clients. This is not enough without a password: other local users can
+  connect too, and web pages can make a browser send requests to the port.
+
+  Using a TCP port without ``pw-file`` is deprecated and will be removed in
+  OpenVPN 2.9.
 
   While the management port is designed for programmatic control of
   OpenVPN by other applications, it is possible to telnet to the port,

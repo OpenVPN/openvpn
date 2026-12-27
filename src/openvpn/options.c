@@ -1698,8 +1698,9 @@ options_postprocess_verify_ce(const struct options *options, const struct connec
     if (options->management_addr && !(options->management_flags & MF_UNIX_SOCK)
         && (!options->management_user_pass))
     {
-        msg(M_WARN, "WARNING: Using --management on a TCP port WITHOUT "
-                    "passwords is STRONGLY discouraged and considered insecure");
+        msg(M_WARN, "DEPRECATED OPTION: Using --management on a TCP port without "
+                    "a password file is insecure and will be removed in OpenVPN 2.9. "
+                    "Use a password file or a unix domain socket instead.");
     }
 
 #endif /* ifdef ENABLE_MANAGEMENT */
