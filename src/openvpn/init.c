@@ -582,16 +582,17 @@ next_connection_entry(struct context *c)
                  */
 
                 c->options.unsuccessful_attempts += advance_count;
-                l->current += advance_count;
 
-                if (l->current >= l->len)
+                /* 64 bits, because the count can be as large as INT_MAX */
+                int64_t next = (int64_t)l->current + advance_count;
+                if (next >= l->len)
                 {
-                    l->current %= l->len;
                     if (++n_cycles >= 2)
                     {
                         msg(M_FATAL, "No usable connection profiles are present");
                     }
                 }
+                l->current = (int)(next % l->len);
             }
         }
 
