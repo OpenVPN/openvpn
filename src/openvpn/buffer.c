@@ -893,11 +893,10 @@ char_class(const unsigned char c, const unsigned int flags)
     {
         return true;
     }
-    if ((flags & CC_XDIGIT) && isxdigit(c))
+    if ((flags & CC_BASE64) && (isalnum(c) || c == '+' || c == '/' || c == '='))
     {
         return true;
     }
-
     if ((flags & CC_BLANK) && (c == ' ' || c == '\t'))
     {
         return true;

@@ -1694,7 +1694,7 @@ const char *np(const char *str);
 #define CC_PRINT  (1 << 7)         /**< printable (>= 32, != 127) */
 #define CC_PUNCT  (1 << 8)         /**< punctuation \c ispunct() */
 #define CC_SPACE  (1 << 9)         /**< whitespace \c isspace() */
-#define CC_XDIGIT (1 << 10)        /**< hex digit \c isxdigit() */
+#define CC_BASE64 (1 << 10)        /**< Base64: isalnum(), plus (+), slash(/), equal (=)  */
 
 #define CC_BLANK   (1 << 11)       /**< space or tab */
 #define CC_NEWLINE (1 << 12)       /**< newline */

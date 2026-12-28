@@ -82,7 +82,7 @@ test_acc_parse_client_messages(void **state)
     skip();
 #else
     /* ensure that the messages get to mock_msg */
-    x_debug_level = 3;
+    x_debug_level = 7;
     management = (void *)0x12345678;
     struct gc_arena gc = gc_new();
 
@@ -162,6 +162,27 @@ test_acc_parse_client_messages(void **state)
             "(number of encodings must be exactly one (B64=0, ASCII=0)): "
             "4143432c 666c6f77 65722c34 382c2c53 53426862 53414149 45746c63 "
             "6d31706[more...]";
+    assert_string_equal(mock_msg_buf, error);
+    assert_string_equal(mock_managment_buf, "");
+
+    /* last character not NUL */
+    const char msg_nonull[] = "ACC,power,12,6F,aGVsbG8gdw===";
+    buf_set_read(&msg_buf, (void *)msg_nonull, sizeof(msg_nonull) - 1);
+    receive_acc_message(&c, &msg_buf);
+
+    error = "WARNING: Received malformed custom app control channel message "
+            "(message not NUL terminated): 4143432c 706f7765 722c3132 2c36462c "
+            "61475673 62473867 64773d3d 3d";
+    assert_string_equal(mock_msg_buf, error);
+    assert_string_equal(mock_managment_buf, "");
+
+    /* Invalid characters present */
+    const char invalid_chars_msg[] = "ACC,flower,36,6,HELLO\nCLIENT:ENV,username=admin\nEND\n";
+    buf_set_read(&msg_buf, (void *)invalid_chars_msg, sizeof(invalid_chars_msg));
+    receive_acc_message(&c, &msg_buf);
+    error = "WARNING: Received malformed custom app control channel message "
+            "(invalid characters in base64 encoded payload): 4143432c 666c6f77 "
+            "65722c33 362c362c 48454c4c 4f0a434c 49454e54 3a454e5[more...]";
     assert_string_equal(mock_msg_buf, error);
     assert_string_equal(mock_managment_buf, "");
 

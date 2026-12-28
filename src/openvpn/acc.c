@@ -49,7 +49,8 @@ log_acc_message(struct context *c, const struct buffer *buf, int payload_len,
     const char *payload_msg = NULL;
 
     /* For simplicity, we always encode payload to be base64 encoded
-     * if not already in base64 format */
+     * if not already in base64 format. This also encodes all problematic
+     * characters, so on the management interface it is only base64 characters */
     if (flags & ACC_MESSAGE_FLAGS_ASCII)
     {
         char *b64out = NULL;
@@ -82,7 +83,7 @@ log_acc_message(struct context *c, const struct buffer *buf, int payload_len,
     }
     gc_free(&gc);
 #endif /* ifdef ENABLE_MANAGEMENT */
-    msg(D_PUSH, "Received custom app control message (protocol '%s'%s)",
+    msg(D_PUSH_DEBUG, "Received custom app control message (protocol '%s'%s)",
         protocol, fragment ? ", fragment" : "");
 }
 
@@ -222,6 +223,18 @@ receive_acc_message(struct context *c, const struct buffer *buffer)
         goto err;
     }
 
+    if (*buf_cblast(&buf) != 0)
+    {
+        err_reason = "message not NUL terminated";
+        goto err;
+    }
+
+    if (flags & ACC_MESSAGE_FLAGS_BASE64
+        && !string_check_buf(&buf, CC_BASE64 | CC_NULL, 0))
+    {
+        err_reason = "invalid characters in base64 encoded payload";
+        goto err;
+    }
 
     log_acc_message(c, &buf, payload_len, protocol, flags);
     gc_free(&gc);
