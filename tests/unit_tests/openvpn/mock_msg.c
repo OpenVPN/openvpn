@@ -144,6 +144,12 @@ out_of_memory(void)
 }
 
 bool
+msg_test(msglvl_t flags)
+{
+    return check_debug_level(flags) && dont_mute(flags);
+}
+
+bool
 dont_mute(msglvl_t flags)
 {
     return true;

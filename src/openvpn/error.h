@@ -227,13 +227,20 @@ FILE *msg_fp(const msglvl_t flags);
         }                                          \
     } while (false)
 #else
-#define ASSERT(x)                                    \
-    do                                               \
-    {                                                \
-        if (!(x))                                    \
-        {                                            \
-            assert_failed(__FILE__, __LINE__, NULL); \
-        }                                            \
+void
+assert_failed_nocond(const char *filename, int line)
+#ifndef _MSC_VER
+    __attribute__((__noreturn__))
+#endif
+    ;
+
+#define ASSERT(x)                             \
+    do                                        \
+    {                                         \
+        if (!(x))                             \
+        {                                     \
+            assert_failed_nocond(__FILE__, __LINE__); \
+        }                                     \
     } while (false)
 #endif
 
@@ -256,11 +263,7 @@ check_debug_level(msglvl_t level)
 }
 
 /** Return true if flags represent an enabled, not muted log level */
-static inline bool
-msg_test(msglvl_t flags)
-{
-    return check_debug_level(flags) && dont_mute(flags);
-}
+bool msg_test(msglvl_t flags);
 
 #if PORT_SHARE
 /* Call if we forked */
