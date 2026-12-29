@@ -19,7 +19,12 @@ set_lladdr_linux(const openvpn_net_ctx_t *ctx, const char *ifname, const char *l
 {
     uint8_t addr[OPENVPN_ETH_ALEN];
 
-    sscanf(lladdr, MAC_FMT, MAC_SCAN_ARG(addr));
+    if (sscanf(lladdr, MAC_FMT, MAC_SCAN_ARG(addr)) != OPENVPN_ETH_ALEN)
+    {
+        msg(M_WARN, "ERROR: Unable to parse link layer address '%s'.", lladdr);
+        return -1;
+    }
+
     return (net_addr_ll_set(ctx, ifname, addr) == 0);
 }
 #else /* TARGET_LINUX */

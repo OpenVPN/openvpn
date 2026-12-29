@@ -115,8 +115,36 @@ test_add_in6_addr(void **state)
                          mapped_ipv4 ? "::255.255.255.254" : "::ffff:fffe");
 }
 
+static void
+test_mac_addr_safe(void **state)
+{
+    assert_true(mac_addr_safe("00:11:22:33:44:55"));
+    assert_true(mac_addr_safe("0:1:2:3:4:5"));
+    assert_true(mac_addr_safe("AA:bB:cC:dD:eE:fF"));
+
+    assert_false(mac_addr_safe(NULL));
+    assert_false(mac_addr_safe(""));
+
+    /* fewer groups than an ethernet address has octets */
+    assert_false(mac_addr_safe("1"));
+    assert_false(mac_addr_safe(":"));
+    assert_false(mac_addr_safe("00:11:22:33:44"));
+
+    /* empty groups */
+    assert_false(mac_addr_safe(":11:22:33:44:55"));
+    assert_false(mac_addr_safe("00:11:22:33:44:"));
+    assert_false(mac_addr_safe("00::22:33:44:55"));
+
+    /* too many groups, oversized group, non-hex digit, wrong separator */
+    assert_false(mac_addr_safe("0:1:2:3:4:5:6:7:8"));
+    assert_false(mac_addr_safe("000:11:22:33:44:5"));
+    assert_false(mac_addr_safe("00:11:22:33:44:5g"));
+    assert_false(mac_addr_safe("00-11-22-33-44-55"));
+}
+
 const struct CMUnitTest socket_tests[] = {
-    cmocka_unit_test(test_add_in6_addr)
+    cmocka_unit_test(test_add_in6_addr),
+    cmocka_unit_test(test_mac_addr_safe)
 };
 
 int
