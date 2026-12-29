@@ -29,6 +29,7 @@
 #if defined(ENABLE_PKCS11)
 
 #include <pkcs11-helper-1.0/pkcs11h-certificate.h>
+#include <pkcs11-helper-1.0/pkcs11h-token.h>
 #include "basic.h"
 #include "error.h"
 #include "manage.h"
@@ -201,6 +202,159 @@ _pkcs11_openvpn_token_prompt(void *const global_data, void *const user_data,
     }
 }
 
+#ifdef TARGET_LINUX
+/* The helper has one process-wide PIN hook. */
+static const char *pin_lock_path;
+static int lock_fd = -1;
+static struct pkcs11h_token_id_s lock_token;
+static struct pkcs11h_token_id_s selected_token;
+static bool selected_token_valid;
+static bool lock_login_confirmed;
+static char selected_certificate_context;
+
+static int
+open_pin_lock_dir(const char **name)
+{
+    *name = strrchr(pin_lock_path, '/') + 1;
+    char *dir = string_alloc(pin_lock_path, NULL);
+    dir[*name - pin_lock_path] = '\0';
+    int fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0)
+    {
+        msg(M_ERR, "PKCS#11: Cannot open PIN lock directory '%s'", dir);
+    }
+    free(dir);
+    return fd;
+}
+
+static int
+verified_pin_lock_dir(const char **name)
+{
+    int dir = open_pin_lock_dir(name);
+    struct stat held, current;
+    if (fstat(lock_fd, &held) || fstatat(dir, *name, &current, AT_SYMLINK_NOFOLLOW)
+        || held.st_dev != current.st_dev || held.st_ino != current.st_ino)
+    {
+        msg(M_FATAL, "PKCS#11: PIN lock '%s' changed during authentication", pin_lock_path);
+    }
+    return dir;
+}
+
+static void
+acquire_pin_lock(pkcs11h_token_id_t token)
+{
+    if (lock_fd >= 0)
+    {
+        if (!lock_login_confirmed || !pkcs11h_token_sameTokenId(&lock_token, token))
+        {
+            msg(M_FATAL, "PKCS#11: Previous PIN attempt still pending at '%s'", pin_lock_path);
+        }
+        const char *name;
+        int dir = verified_pin_lock_dir(&name);
+        close(dir);
+        lock_login_confirmed = false;
+        return;
+    }
+    const char *name;
+    int lock_dir = open_pin_lock_dir(&name);
+    lock_fd = openat(lock_dir, name, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (lock_fd < 0)
+    {
+        if (errno == EEXIST)
+        {
+            msg(M_FATAL, "PKCS#11: PIN lock '%s' exists. Verify the PIN before removing it.",
+                pin_lock_path);
+        }
+        msg(M_ERR, "PKCS#11: Cannot create PIN lock '%s'", pin_lock_path);
+    }
+    /* Persist both the inode and its directory entry before returning the PIN. */
+    if (fsync(lock_fd) || fsync(lock_dir))
+    {
+        msg(M_ERR, "PKCS#11: Cannot persist PIN lock '%s'", pin_lock_path);
+    }
+    close(lock_dir);
+    lock_token = *token;
+    lock_login_confirmed = false;
+}
+#endif
+
+void
+pkcs11_auth_confirmed(pkcs11h_certificate_t certificate)
+{
+#ifdef TARGET_LINUX
+    if (lock_fd < 0)
+    {
+        return;
+    }
+    pkcs11h_certificate_id_t id = NULL;
+    if (pkcs11h_certificate_getCertificateId(certificate, &id) != CKR_OK)
+    {
+        msg(M_FATAL, "PKCS#11: Cannot identify authenticated token, keeping PIN lock");
+    }
+    if (pkcs11h_token_sameTokenId(&lock_token, id->token_id))
+    {
+        lock_login_confirmed = true;
+    }
+    pkcs11h_certificate_freeCertificateId(id);
+#else
+    (void)certificate;
+#endif
+}
+
+bool
+pkcs11_sign_ready(pkcs11h_certificate_t certificate)
+{
+#ifdef TARGET_LINUX
+    if (pin_lock_path)
+    {
+        if (pkcs11h_certificate_ensureKeyAccess(certificate) != CKR_OK)
+        {
+            lock_login_confirmed = false;
+            return false;
+        }
+        pkcs11_auth_confirmed(certificate);
+    }
+#else
+    (void)certificate;
+#endif
+    return true;
+}
+
+void
+pkcs11_sign_complete(pkcs11h_certificate_t certificate)
+{
+#ifdef TARGET_LINUX
+    if (lock_fd < 0)
+    {
+        return;
+    }
+    pkcs11h_certificate_id_t id = NULL;
+    if (pkcs11h_certificate_getCertificateId(certificate, &id) != CKR_OK)
+    {
+        msg(M_FATAL, "PKCS#11: Cannot identify signing token, keeping PIN lock");
+    }
+    bool same = pkcs11h_token_sameTokenId(&lock_token, id->token_id);
+    pkcs11h_certificate_freeCertificateId(id);
+    if (!same)
+    {
+        return;
+    }
+
+    const char *name;
+    int lock_dir = verified_pin_lock_dir(&name);
+    if (unlinkat(lock_dir, name, 0) || fsync(lock_dir))
+    {
+        msg(M_ERR, "PKCS#11: Cannot clear PIN lock '%s'", pin_lock_path);
+    }
+    close(lock_dir);
+    close(lock_fd);
+    lock_fd = -1;
+    lock_login_confirmed = false;
+#else
+    (void)certificate;
+#endif
+}
+
 static PKCS11H_BOOL
 _pkcs11_openvpn_pin_prompt(void *const global_data, void *const user_data,
                            const pkcs11h_token_id_t token, const unsigned retry, char *const pin,
@@ -210,18 +364,36 @@ _pkcs11_openvpn_pin_prompt(void *const global_data, void *const user_data,
     char prompt[1024];
     CLEAR(token_pass);
 
-    (void)global_data;
-    (void)user_data;
-    (void)retry;
+    const char *pin_file = global_data;
+
+    if (retry && pin_file && !streq(pin_file, "stdin"))
+    {
+        /* A reconnect would otherwise submit the same PIN again. */
+        msg(M_FATAL, "PKCS#11: Token rejected the PIN from --pkcs11-pin. "
+                     "Check the file before restarting OpenVPN.");
+        return false;
+    }
 
     ASSERT(token != NULL);
+
+#ifdef TARGET_LINUX
+    if (pin_file && !streq(pin_file, "stdin")
+        && (user_data != &selected_certificate_context || !selected_token_valid
+            || !pkcs11h_token_sameTokenId(&selected_token, token)))
+    {
+        /* Identity enumeration may ask for PINs before a token is selected. */
+        return false;
+    }
+#else
+    (void)user_data;
+#endif
 
     snprintf(prompt, sizeof(prompt), "%s token", token->label);
 
     token_pass.defined = false;
     token_pass.nocache = true;
 
-    if (!get_user_pass(&token_pass, NULL, prompt,
+    if (!get_user_pass(&token_pass, pin_file, prompt,
                        GET_USER_PASS_MANAGEMENT | GET_USER_PASS_PASSWORD_ONLY
                            | GET_USER_PASS_NOFATAL))
     {
@@ -229,17 +401,47 @@ _pkcs11_openvpn_pin_prompt(void *const global_data, void *const user_data,
     }
     else
     {
-        strlcpy(pin, token_pass.password, pin_max);
+        size_t pin_len = strlcpy(pin, token_pass.password, pin_max);
         purge_user_pass(&token_pass, true);
 
-        if (strlen(pin) == 0)
+        if (pin_len >= pin_max)
+        {
+            msg(M_FATAL, "PKCS#11: PIN is too long");
+        }
+        if (!pin[0])
         {
             return false;
         }
-        else
+#ifdef TARGET_LINUX
+        if (pin_lock_path)
         {
-            return true;
+            acquire_pin_lock(token);
         }
+#endif
+        return true;
+    }
+}
+
+void
+pkcs11_set_pin_file(const char *pin_file, const char *lock_file)
+{
+#ifdef TARGET_LINUX
+    /* Reload must never remove an unconfirmed attempt. */
+    if (lock_fd >= 0)
+    {
+        close(lock_fd);
+        lock_fd = -1;
+    }
+    pin_lock_path = lock_file;
+    lock_login_confirmed = false;
+    selected_token_valid = false;
+#else
+    (void)lock_file;
+#endif
+    CK_RV rv = pkcs11h_setPINPromptHook(_pkcs11_openvpn_pin_prompt, (void *)pin_file);
+    if (rv != CKR_OK)
+    {
+        msg(M_FATAL, "PKCS#11: Cannot set PIN hook %ld-'%s'", rv, pkcs11h_getMessage(rv));
     }
 }
 
@@ -278,12 +480,6 @@ pkcs11_initialize(const bool protected_auth, const int nPINCachePeriod)
     }
 
     if ((rv = pkcs11h_setTokenPromptHook(_pkcs11_openvpn_token_prompt, NULL)) != CKR_OK)
-    {
-        msg(M_FATAL, "PKCS#11: Cannot set hooks %ld-'%s'", rv, pkcs11h_getMessage(rv));
-        goto cleanup;
-    }
-
-    if ((rv = pkcs11h_setPINPromptHook(_pkcs11_openvpn_pin_prompt, NULL)) != CKR_OK)
     {
         msg(M_FATAL, "PKCS#11: Cannot set hooks %ld-'%s'", rv, pkcs11h_getMessage(rv));
         goto cleanup;
@@ -623,11 +819,39 @@ tls_ctx_use_pkcs11(struct tls_root_ctx *const ssl_ctx, bool pkcs11_id_management
         }
     }
 
-    if ((rv = pkcs11h_certificate_create(certificate_id, NULL, PKCS11H_PROMPT_MASK_ALLOW_ALL,
+    /*
+     * The PIN hook is process-wide. Only this selected certificate may use
+     * the configured file. Management enumeration passes no context.
+     */
+#ifdef TARGET_LINUX
+    selected_token = *certificate_id->token_id;
+    selected_token_valid = true;
+    void *user_data = &selected_certificate_context;
+#else
+    void *user_data = NULL;
+#endif
+    if ((rv = pkcs11h_certificate_create(certificate_id, user_data, PKCS11H_PROMPT_MASK_ALLOW_ALL,
                                          PKCS11H_PIN_CACHE_INFINITE, &certificate))
         != CKR_OK)
     {
         msg(M_WARN, "PKCS#11: Cannot get certificate %ld-'%s'", rv, pkcs11h_getMessage(rv));
+        goto cleanup;
+    }
+
+    /* Fetch the certificate while we can still inspect the helper's error.
+     * After PIN expiry, pkcs11-helper 1.28 can reopen a public session with
+     * the old expiry time. Accessing the key renews the login before the
+     * TLS backend reads the certificate. */
+    size_t certificate_blob_size = 0;
+    rv = pkcs11h_certificate_getCertificateBlob(certificate, NULL, &certificate_blob_size);
+    if (rv == CKR_SESSION_HANDLE_INVALID)
+    {
+        rv = pkcs11h_certificate_ensureKeyAccess(certificate);
+    }
+    if (rv != CKR_OK)
+    {
+        msg(M_WARN, "PKCS#11: Cannot access certificate or key %ld-'%s'", rv,
+            pkcs11h_getMessage(rv));
         goto cleanup;
     }
 

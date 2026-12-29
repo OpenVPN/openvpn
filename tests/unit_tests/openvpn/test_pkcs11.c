@@ -35,6 +35,7 @@
 #include "ssl.h"
 #include "openssl_compat.h"
 
+#include <pkcs11-helper-1.0/pkcs11h-core.h>
 #include <setjmp.h>
 #include <cmocka.h>
 #include "test_common.h"
@@ -134,6 +135,8 @@ static struct test_cert
 } certs[5];
 
 static bool pkcs11_id_management;
+static const char *expected_pin_file;
+static bool pin_requested;
 static char softhsm2_tokens_path[] = "softhsm2_tokens_XXXXXX";
 static char softhsm2_conf_path[] = "softhsm2_conf_XXXXXX";
 int num_certs;
@@ -169,6 +172,8 @@ get_user_pass_cr(struct user_pass *up, const char *auth_file, const char *prefix
     }
     else if (flags & GET_USER_PASS_PASSWORD_ONLY)
     {
+        assert_ptr_equal(auth_file, expected_pin_file);
+        pin_requested = true;
         snprintf(up->password, sizeof(up->password), "%s", PIN);
     }
     else
@@ -310,7 +315,7 @@ cleanup(void **state)
 }
 
 static int
-setup_pkcs11(void **state)
+setup_pkcs11_provider(bool private_cert)
 {
 #if defined(HAVE_XKEY_PROVIDER)
     /* Initialize providers in a way matching what OpenVPN core does */
@@ -323,9 +328,19 @@ setup_pkcs11(void **state)
     /* set default propq as we do in ssl_openssl.c */
     EVP_set_default_properties(tls_libctx, "?provider!=ovpn.xkey");
 #endif
-    pkcs11_initialize(true, 60); /* protected auth enabled, pin-cache = 60s */
-    pkcs11_addProvider(SOFTHSM2_MODULE_PATH, false, 0, false);
+    expected_pin_file = NULL;
+    pin_requested = false;
+    pkcs11_initialize(true, 60);
+    pkcs11_set_pin_file(NULL, NULL);
+    pkcs11_addProvider(SOFTHSM2_MODULE_PATH, false, 0, private_cert);
     return 0;
+}
+
+static int
+setup_pkcs11(void **state)
+{
+    (void)state;
+    return setup_pkcs11_provider(false);
 }
 
 static int
@@ -463,6 +478,105 @@ test_tls_ctx_use_pkcs11(void **state)
     }
 }
 
+#ifdef HAVE_XKEY_PROVIDER
+static void
+test_pkcs11_reload_after_pin_expiry(void **state)
+{
+    assert_int_equal(pkcs11h_setPINCachePeriod(1), CKR_OK);
+    test_tls_ctx_use_pkcs11(state);
+    assert_true(pin_requested);
+
+    /* SIGHUP rebuilds the TLS context but keeps the token session. */
+    pin_requested = false;
+    time_t saved_now = now;
+    now += 2;
+    test_tls_ctx_use_pkcs11(state);
+    now = saved_now;
+    assert_true(pin_requested);
+}
+#endif
+
+#if defined(TARGET_LINUX) && defined(HAVE_XKEY_PROVIDER)
+static void
+test_tls_ctx_use_pkcs11_pin_file(void **state)
+{
+    const char *files[] = { "first.pin", "second.pin", NULL };
+    for (size_t i = 0; i < SIZE(files); ++i)
+    {
+        expected_pin_file = files[i];
+        pin_requested = false;
+        pkcs11_set_pin_file(files[i], NULL);
+        test_tls_ctx_use_pkcs11(state);
+        assert_true(pin_requested);
+        assert_true(pkcs11_logout());
+    }
+}
+
+static int
+setup_private_cert(void **state)
+{
+    (void)state;
+    return setup_pkcs11_provider(true);
+}
+
+static void
+test_pkcs11_enumeration_skips_file_pin(void **state)
+{
+    (void)state;
+    expected_pin_file = "test.pin";
+    pkcs11_set_pin_file(expected_pin_file, NULL);
+
+    /* Management can list identities before a token has been selected. */
+    pkcs11_management_id_count();
+    assert_false(pin_requested);
+    char *id = NULL;
+    char *base64 = NULL;
+    pkcs11_management_id_get(0, &id, &base64);
+    free(id);
+    free(base64);
+    assert_false(pin_requested);
+    pkcs11_set_pin_file(NULL, NULL);
+}
+
+static void
+test_pkcs11_pin_lock(void **state)
+{
+    (void)state;
+    char path[PATH_MAX];
+    char dir[PATH_MAX];
+    assert_non_null(realpath(softhsm2_tokens_path, dir));
+    assert_true(checked_snprintf(path, sizeof(path), "%s/pin.lock", dir));
+    expected_pin_file = "test.pin";
+    pkcs11_set_pin_file(expected_pin_file, path);
+
+    /* Loading a private certificate requests the PIN before signing. */
+    struct tls_root_ctx tls_ctx = { 0 };
+    tls_ctx.ctx = SSL_CTX_new_ex(tls_libctx, NULL, SSLv23_client_method());
+    assert_non_null(tls_ctx.ctx);
+    assert_true(tls_ctx_use_pkcs11(&tls_ctx, false, certs[0].p11_id));
+    assert_true(pin_requested);
+    struct stat st;
+    assert_int_equal(stat(path, &st), 0);
+    assert_int_equal(st.st_mode & 0777, 0600);
+    assert_int_equal(st.st_size, 0);
+
+    /* Expire the login before signing. A second login for this token must
+     * succeed while the lock from the certificate lookup is still held. */
+    assert_true(pkcs11_logout());
+    pin_requested = false;
+    assert_int_equal(access(path, F_OK), 0);
+
+    EVP_PKEY *privkey = SSL_CTX_get0_privatekey(tls_ctx.ctx);
+    EVP_PKEY *pubkey = X509_get0_pubkey(SSL_CTX_get0_certificate(tls_ctx.ctx));
+    assert_int_equal(digest_sign_verify(privkey, pubkey), 1);
+    assert_true(pin_requested);
+    SSL_CTX_free(tls_ctx.ctx);
+    assert_int_equal(access(path, F_OK), -1);
+    assert_int_equal(errno, ENOENT);
+    pkcs11_set_pin_file(NULL, NULL);
+}
+#endif
+
 /* same test as test_tls_ctx_use_pkcs11, with id selected via management i/f */
 static void
 test_tls_ctx_use_pkcs11__management(void **state)
@@ -478,6 +592,17 @@ main(void)
     const struct CMUnitTest tests[] = {
         cmocka_unit_test_setup_teardown(test_pkcs11_ids, setup_pkcs11, teardown_pkcs11),
         cmocka_unit_test_setup_teardown(test_tls_ctx_use_pkcs11, setup_pkcs11, teardown_pkcs11),
+#ifdef HAVE_XKEY_PROVIDER
+        cmocka_unit_test_setup_teardown(test_pkcs11_reload_after_pin_expiry, setup_pkcs11,
+                                        teardown_pkcs11),
+#endif
+#if defined(TARGET_LINUX) && defined(HAVE_XKEY_PROVIDER)
+        cmocka_unit_test_setup_teardown(test_tls_ctx_use_pkcs11_pin_file, setup_pkcs11,
+                                        teardown_pkcs11),
+        cmocka_unit_test_setup_teardown(test_pkcs11_enumeration_skips_file_pin, setup_private_cert,
+                                        teardown_pkcs11),
+        cmocka_unit_test_setup_teardown(test_pkcs11_pin_lock, setup_private_cert, teardown_pkcs11),
+#endif
         cmocka_unit_test_setup_teardown(test_tls_ctx_use_pkcs11__management, setup_pkcs11,
                                         teardown_pkcs11),
     };
