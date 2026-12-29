@@ -844,15 +844,17 @@ static int
 do_run_up_down_command(const struct dns_options *o, const struct env_set *es)
 {
     struct argv argv = argv_new();
-    argv_printf(&argv, "%s", o->updown);
-    argv_msg(M_INFO, &argv);
     int res;
     if (dns_updown_user_set(o))
     {
+        argv_parse_cmd(&argv, o->updown);
+        argv_msg(M_INFO, &argv);
         res = openvpn_run_script(&argv, es, S_EXITCODE, "dns updown");
     }
     else
     {
+        argv_printf(&argv, "%s", o->updown);
+        argv_msg(M_INFO, &argv);
         res = openvpn_execve_check(&argv, es, S_EXITCODE, "WARNING: Failed running dns updown");
     }
     argv_free(&argv);
