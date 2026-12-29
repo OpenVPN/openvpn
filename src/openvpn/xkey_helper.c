@@ -352,19 +352,16 @@ encode_pkcs1(unsigned char *enc, size_t *enc_len, const char *mdname, const unsi
     size_t out_len = 0;
     bool ret = false;
 
-    int nid = OBJ_sn2nid(mdname);
+    const EVP_MD *md = mdname ? EVP_get_digestbyname(mdname) : NULL;
+    int nid = md ? EVP_MD_type(md) : NID_undef;
     if (nid == NID_undef)
     {
-        /* try harder  -- name variants like SHA2-256 doesn't work */
-        nid = EVP_MD_type(EVP_get_digestbyname(mdname));
-        if (nid == NID_undef)
-        {
-            msg(M_WARN, "Error: encode_pkcs11: invalid digest name <%s>", mdname);
-            goto done;
-        }
+        msg(M_WARN, "Error: encode_pkcs11: invalid digest name <%s>", mdname ? mdname : "(null)");
+        goto done;
     }
 
-    if (tbslen != (size_t)EVP_MD_size(EVP_get_digestbyname(mdname)))
+    int md_size = EVP_MD_size(md);
+    if (md_size <= 0 || tbslen != (size_t)md_size)
     {
         msg(M_WARN, "Error: encode_pkcs11: invalid input length <%zu>", tbslen);
         goto done;

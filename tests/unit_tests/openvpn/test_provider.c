@@ -410,6 +410,59 @@ xkey_provider_test_generic_sign_cb(void **state)
     }
 }
 
+static void
+xkey_test_encode_pkcs1_invalid_digest(void **state)
+{
+    unsigned char enc[EVP_MAX_MD_SIZE + 32];
+    size_t enc_len = sizeof(enc);
+
+    assert_false(encode_pkcs1(enc, &enc_len, "INVALID-DIGEST", test_digest, sizeof(test_digest)));
+    assert_int_equal(enc_len, 0);
+
+    enc_len = sizeof(enc);
+    assert_false(encode_pkcs1(enc, &enc_len, "RSA", test_digest, sizeof(test_digest)));
+    assert_int_equal(enc_len, 0);
+
+    enc_len = sizeof(enc);
+    assert_false(encode_pkcs1(enc, &enc_len, NULL, test_digest, sizeof(test_digest)));
+    assert_int_equal(enc_len, 0);
+
+    /* Valid digest names and aliases still encode cleanly */
+    enc_len = sizeof(enc);
+    assert_true(encode_pkcs1(enc, &enc_len, "SHA256", test_digest, sizeof(test_digest)));
+    assert_true(enc_len > sizeof(test_digest));
+
+    enc_len = sizeof(enc);
+    assert_true(encode_pkcs1(enc, &enc_len, "SHA2-256", test_digest, sizeof(test_digest)));
+    assert_true(enc_len > sizeof(test_digest));
+}
+
+static void
+xkey_provider_test_unknown_digest_param(void **state)
+{
+    EVP_PKEY *pubkey = load_pubkey(pubkey1);
+    assert_non_null(pubkey);
+
+    const char *dummy = "xkey_handle";
+    EVP_PKEY *privkey = xkey_load_generic_key(NULL, (void *)dummy, pubkey, xkey_sign, xkey_free);
+    assert_non_null(privkey);
+
+    EVP_PKEY_CTX *pctx = EVP_PKEY_CTX_new_from_pkey(NULL, privkey, "provider=ovpn.xkey");
+    assert_non_null(pctx);
+    assert_int_equal(EVP_PKEY_sign_init(pctx), 1);
+
+    const char *bad_md = "INVALID-DIGEST";
+    OSSL_PARAM params[] = {
+        OSSL_PARAM_construct_utf8_string(OSSL_SIGNATURE_PARAM_DIGEST, (char *)bad_md, 0),
+        OSSL_PARAM_construct_end()
+    };
+    assert_int_equal(EVP_PKEY_CTX_set_params(pctx, params), 1);
+
+    EVP_PKEY_CTX_free(pctx);
+    EVP_PKEY_free(pubkey);
+    EVP_PKEY_free(privkey);
+}
+
 int
 main(void)
 {
@@ -421,6 +474,8 @@ main(void)
         cmocka_unit_test(xkey_provider_test_mgmt_sign_cb),
 #endif
         cmocka_unit_test(xkey_provider_test_generic_sign_cb),
+        cmocka_unit_test(xkey_test_encode_pkcs1_invalid_digest),
+        cmocka_unit_test(xkey_provider_test_unknown_digest_param),
     };
 
     int ret = cmocka_run_group_tests_name("xkey provider tests", tests, NULL, NULL);
