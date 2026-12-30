@@ -70,6 +70,8 @@ which mode OpenVPN is configured as.
 
   - 2.5.x or lower: ``--allow-compression asym`` is automatically added
     to the configuration if no other compression options are present.
+  - 2.5.x or lower: ``allow-noncookie`` is added to ``--tls-crypt-v2`` when
+    ``force-cookie`` is not explicitly set.
   - 2.4.x or lower: The cipher in ``--cipher`` is appended to
     ``--data-ciphers``.
   - 2.3.x or lower: ``--data-ciphers-fallback`` is automatically added with

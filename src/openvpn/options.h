@@ -179,6 +179,7 @@ struct connection_entry
 
     /* Allow only client that support resending the wrapped client key */
     bool tls_crypt_v2_force_cookie;
+    bool tls_crypt_v2_force_cookie_default; /* true if not explicitly set */
 };
 
 struct remote_entry

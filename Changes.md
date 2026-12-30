@@ -57,6 +57,13 @@
   command sources `dns_vars_file`, you can remove that, the variable is no
   longer set.
 
+* **`--tls-crypt-v2` now defaults to `force-cookie`**
+
+  UDP servers using `--tls-crypt-v2` no longer accept tls-crypt-v2 clients that
+  do not support the cookie based handshake, i.e. OpenVPN 2.5 and older. Use
+  `--tls-crypt-v2 keyfile allow-noncookie` or `--compat-mode 2.5.0` if you still
+  need to support such clients.
+
 ## Maintainer-visible changes
 
 - The configure-time option `--enable-debug` is no longer  available

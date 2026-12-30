@@ -833,6 +833,8 @@ init_options(struct options *o)
     o->ce.mssfix = 0;
     o->ce.mssfix_default = true;
     o->ce.mssfix_encap = true;
+    o->ce.tls_crypt_v2_force_cookie = true;
+    o->ce.tls_crypt_v2_force_cookie_default = true;
     o->route_default_table_id = NET_ROUTE_TABLE_DEFAULT;
     o->route_delay_window = 30;
     o->resolve_retry_seconds = RESOLV_RETRY_INFINITE;
@@ -2703,6 +2705,12 @@ options_set_backwards_compatible_options(struct options *o)
         && !tls_item_in_cipher_list(o->ciphername, o->ncp_ciphers))
     {
         append_cipher_to_ncp_list(o, o->ciphername);
+    }
+
+    /* Versions < 2.6.0 do not support the tls-crypt-v2 cookie handshake */
+    if (o->ce.tls_crypt_v2_force_cookie_default && need_compatibility_before(o, 20600))
+    {
+        o->ce.tls_crypt_v2_force_cookie = false;
     }
 
 #ifdef USE_COMP
@@ -7597,10 +7605,12 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
         if (p[2] && streq(p[2], "force-cookie"))
         {
             options->ce.tls_crypt_v2_force_cookie = true;
+            options->ce.tls_crypt_v2_force_cookie_default = false;
         }
         else if (p[2] && streq(p[2], "allow-noncookie"))
         {
             options->ce.tls_crypt_v2_force_cookie = false;
+            options->ce.tls_crypt_v2_force_cookie_default = false;
         }
         else if (p[2])
         {

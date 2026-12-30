@@ -551,8 +551,9 @@ certificates and keys: https://github.com/OpenVPN/easy-rsa
   clients that support a cookie based stateless three way handshake that
   avoids replay attacks and state exhaustion on the server side (OpenVPN
   2.6 and later). The option :code:`allow-noncookie` explicitly allows
-  older tls-crypt-v2 clients. The default is (currently)
-  :code:`allow-noncookie`.
+  older tls-crypt-v2 clients. The default is :code:`force-cookie` (since
+  OpenVPN 2.8, :code:`allow-noncookie` before that), unless
+  ``--compat-mode`` is set to 2.5.x or lower.
 
 --tls-crypt-v2-verify cmd
   Run command ``cmd`` to verify the metadata of the client-specific

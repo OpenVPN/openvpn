@@ -193,13 +193,13 @@ do_pre_decrypt_check(struct multi_context *m, struct tls_pre_decrypt_state *stat
         {
             /* For tls-crypt-v2 we need to keep the state of the first packet
              * to store the unwrapped key if the client doesn't support resending
-             * the wrapped key. Unless the user specifically disallowed
-             * compatibility with such clients to avoid state exhaustion */
+             * the wrapped key. To avoid state exhaustion, only do so if the
+             * user explicitly allowed such clients */
             if (tas->tls_wrap.opt.flags & CO_FORCE_TLSCRYPTV2_COOKIE)
             {
                 struct gc_arena gc = gc_new();
                 const char *peer = print_link_socket_actual(&m->top.c2.from, &gc);
-                msg(D_MULTI_DEBUG,
+                msg(D_MULTI_LOW,
                     "tls-crypt-v2 force-cookie is enabled, "
                     "ignoring connection attempt from old client (%s)",
                     peer);
