@@ -38,6 +38,7 @@
 #include "options_util.h"
 #include "test_common.h"
 #include "list.h"
+#include "platform.h"
 #include "mock_msg.h"
 #include "crypto.h"
 #include "sid_hash.h"
@@ -550,9 +551,51 @@ test_sid_hash_list(void **state)
     gc_free(&gc);
 }
 
+#ifndef _WIN32
+/** Execute a program in a child process, return its exit code or 128 + errno */
+static int
+execute_in_child(bool deny_exec)
+{
+    const pid_t pid = fork();
+    if (pid == 0)
+    {
+        if (deny_exec && !platform_deny_exec())
+        {
+            _exit(EXIT_FAILURE);
+        }
+        execl("/bin/sh", "sh", "-c", "exit 0", (char *)NULL);
+        _exit(128 + errno);
+    }
+
+    int status;
+    assert_int_equal(waitpid(pid, &status, 0), pid);
+    assert_true(WIFEXITED(status));
+    return WEXITSTATUS(status);
+}
+
+static void
+test_platform_deny_exec(void **state)
+{
+    assert_int_equal(execute_in_child(false), 0);
+
+    const int ret = execute_in_child(true);
+    if (ret == EXIT_FAILURE)
+    {
+        /* not supported by the platform or the running kernel */
+        skip();
+    }
+    assert_int_equal(ret, 128 + EACCES);
+
+    /* only the child process was restricted */
+    assert_int_equal(execute_in_child(false), 0);
+}
+#endif
+
 const struct CMUnitTest misc_tests[] = {
 #ifdef _WIN32
     cmocka_unit_test(test_win_path_in_dir),
+#else
+    cmocka_unit_test(test_platform_deny_exec),
 #endif
     cmocka_unit_test(test_compat_lzo_string),
     cmocka_unit_test(test_auth_fail_temp_no_flags),

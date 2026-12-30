@@ -465,6 +465,7 @@ AC_CHECK_HEADERS([ \
 	syslog.h pwd.h grp.h \
 	sys/sockio.h sys/uio.h \
 	poll.h sys/epoll.h err.h \
+	linux/landlock.h \
 ])
 
 SOCKET_INCLUDES="
