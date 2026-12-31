@@ -59,16 +59,23 @@ test_write_dhcp_search_str(void **state)
     buf_clear(&clean_buf);
     bool error = false;
 
-#define LONGDOMAIN "a-reaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaally-long-domain"
+/* The longest label a domain name may carry, and one byte more */
+#define L60 "a-really-long-dns-label-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-end"
+#define L63 L60 "xyz"
+#define L64 L63 "0"
     const char *search_list[] = {
         "openvpn.net",
         "openvpn.org",
-        LONGDOMAIN,
-        "subdomain." LONGDOMAIN ".top123",  /* maximum length */
-        "subdomain-" LONGDOMAIN "-top123",  /* maximum length */
-        "subdomain." LONGDOMAIN ".top1234", /* too long */
-        "sub..tld",                         /* invalid */
+        L63,                        /* longest label */
+        "subdomain." L63 ".top123", /* longest label between two short ones */
+        L64,                        /* label too long */
+        "subdomain." L64 ".top123", /* label too long */
+        "sub..tld",                 /* invalid */
     };
+    assert_int_equal(strlen(L60), 60);
+    assert_int_equal(strlen(L63), 63);
+    assert_int_equal(strlen(L64), 64);
+
     const unsigned char output_1[28] = "\x77\x1a\x07openvpn\x03net\x00\x07openvpn\x03org";
     buf_clear(&out_buf);
     write_dhcp_search_str(&out_buf, DHCP_DOMAIN_SEARCH, search_list, 2, &error);
@@ -83,32 +90,29 @@ test_write_dhcp_search_str(void **state)
     assert_true(error);
     error = false;
 
-    const unsigned char output_2[0xEC + 3 + 1] = "\x77\xEE\xEC" LONGDOMAIN;
+    const unsigned char output_2[67] = "\x77\x41\x3F" L63;
     buf_clear(&out_buf);
     write_dhcp_search_str(&out_buf, DHCP_DOMAIN_SEARCH, search_list + 2, 1, &error);
     assert_memory_equal(BPTR(&out_buf), output_2, sizeof(output_2));
     assert_false(error);
 
-    const unsigned char output_3[0xEC + 3 + 10 + 7 + 1] = "\x77\xFF\x09subdomain\xEC" LONGDOMAIN "\x06top123";
+    const unsigned char output_3[84] = "\x77\x52\x09subdomain\x3F" L63 "\x06top123";
     buf_clear(&out_buf);
     write_dhcp_search_str(&out_buf, DHCP_DOMAIN_SEARCH, search_list + 3, 1, &error);
     assert_memory_equal(BPTR(&out_buf), output_3, sizeof(output_3));
     assert_false(error);
 
-    const unsigned char output_4[0xEC + 3 + 10 + 7 + 1] = "\x77\xFF\xFDsubdomain-" LONGDOMAIN "-top123";
+    /* A label of 64 bytes does not fit in a label length byte: the length
+     * would be written as 0x40, and from 0xC0 up a DHCP client reads the byte
+     * as a compression pointer instead of a length. */
     buf_clear(&out_buf);
     write_dhcp_search_str(&out_buf, DHCP_DOMAIN_SEARCH, search_list + 4, 1, &error);
-    assert_memory_equal(BPTR(&out_buf), output_4, sizeof(output_4));
-    assert_false(error);
-
-    buf_clear(&out_buf);
-    write_dhcp_search_str(&out_buf, DHCP_DOMAIN_SEARCH, search_list + 5, 1, &error);
     assert_memory_equal(BPTR(&out_buf), BPTR(&clean_buf), buf_forward_capacity_total(&clean_buf));
     assert_true(error);
     error = false;
 
     buf_clear(&out_buf);
-    write_dhcp_search_str(&out_buf, DHCP_DOMAIN_SEARCH, search_list, 3, &error);
+    write_dhcp_search_str(&out_buf, DHCP_DOMAIN_SEARCH, search_list + 5, 1, &error);
     assert_memory_equal(BPTR(&out_buf), BPTR(&clean_buf), buf_forward_capacity_total(&clean_buf));
     assert_true(error);
     error = false;
@@ -118,6 +122,16 @@ test_write_dhcp_search_str(void **state)
     buf_clear(&out_buf);
     write_dhcp_search_str(&out_buf, DHCP_DOMAIN_SEARCH, search_list + 6, 1, &error);
     assert_memory_equal(BPTR(&out_buf), output_5, sizeof(output_5));
+    assert_false(error);
+
+    /* Maximum length: three longest labels in one entry take 193 bytes, a
+     * 60 byte label in the next takes the remaining 62. */
+    const char *max_list[] = { L63 "." L63 "." L63, L60 };
+    const unsigned char output_6[257] =
+        "\x77\xFF\x3F" L63 "\x3F" L63 "\x3F" L63 "\x00\x3C" L60;
+    buf_clear(&out_buf);
+    write_dhcp_search_str(&out_buf, DHCP_DOMAIN_SEARCH, max_list, 2, &error);
+    assert_memory_equal(BPTR(&out_buf), output_6, sizeof(output_6));
     assert_false(error);
 
     /* Several entries whose accumulated length lands exactly on the guard
