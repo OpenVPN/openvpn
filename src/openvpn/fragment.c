@@ -209,6 +209,7 @@ fragment_incoming(struct fragment_master *f, struct buffer *buf, const struct fr
                 frag->defined = true;
                 frag->max_frag_size = size;
                 frag->map = 0;
+                frag->total_size = 0;
                 ASSERT(buf_init(&frag->buf, frame->buf.headroom));
             }
 
@@ -216,6 +217,18 @@ fragment_incoming(struct fragment_master *f, struct buffer *buf, const struct fr
             if (!buf_copy_range(&frag->buf, n * size, buf, 0, buf->len))
             {
                 FRAG_ERR("fragment buffer overflow");
+            }
+
+            /* the last fragment says where the datagram ends, and a datagram
+             * has only one of them */
+            if (frag_type == FRAG_YES_LAST)
+            {
+                const int total_size = n * size + buf->len;
+                if (frag->total_size && frag->total_size != total_size)
+                {
+                    FRAG_ERR("conflicting last fragment");
+                }
+                frag->total_size = total_size;
             }
 
             /* set elements in bit array to reflect which fragments have been received */
@@ -228,6 +241,15 @@ fragment_incoming(struct fragment_master *f, struct buffer *buf, const struct fr
             if ((frag->map & FRAG_MAP_MASK) == FRAG_MAP_MASK)
             {
                 frag->defined = false;
+
+                /* a fragment reaching beyond the end of the datagram does not
+                 * exist, and the bytes between it and the last fragment were
+                 * never written, so they still hold the previous datagram */
+                if (frag->total_size && frag->buf.len != frag->total_size)
+                {
+                    FRAG_ERR("fragment past the end of the datagram");
+                }
+
                 *buf = frag->buf;
             }
             else

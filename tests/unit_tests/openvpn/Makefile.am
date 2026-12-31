@@ -23,6 +23,10 @@ test_binaries = argv_testdriver \
 	ssl_testdriver \
 	user_pass_testdriver
 
+if ENABLE_FRAGMENT
+test_binaries += fragment_testdriver
+endif
+
 if HAVE_LD_WRAP_SUPPORT
 if !WIN32
 test_binaries += tls_crypt_testdriver
@@ -105,6 +109,21 @@ dhcp_testdriver_SOURCES = test_dhcp.c \
 	$(top_srcdir)/src/compat/compat-strlcpy.c \
 	$(top_srcdir)/src/openvpn/platform.c \
 	$(top_srcdir)/src/openvpn/buffer.c \
+	$(top_srcdir)/src/openvpn/win32-util.c
+
+fragment_testdriver_CFLAGS  = \
+	-I$(top_srcdir)/include -I$(top_srcdir)/src/compat -I$(top_srcdir)/src/openvpn \
+	@TEST_CFLAGS@
+fragment_testdriver_LDFLAGS = @TEST_LDFLAGS@
+fragment_testdriver_SOURCES = test_fragment.c \
+	mock_msg.c mock_msg.h test_common.h \
+	mock_get_random.c \
+	$(top_srcdir)/src/compat/compat-strlcpy.c \
+	$(top_srcdir)/src/openvpn/buffer.c \
+	$(top_srcdir)/src/openvpn/fragment.c \
+	$(top_srcdir)/src/openvpn/interval.c \
+	$(top_srcdir)/src/openvpn/otime.c \
+	$(top_srcdir)/src/openvpn/platform.c \
 	$(top_srcdir)/src/openvpn/win32-util.c
 
 ssl_testdriver_CFLAGS  = \
