@@ -645,10 +645,11 @@ mac_addr_safe(const char *mac_addr)
         return false;
     }
 
-    /* verify that all chars are either alphanumeric or ':' and that no
-     * alphanumeric substring is greater than 2 chars */
+    /* verify that the address consists of exactly OPENVPN_ETH_ALEN groups of
+     * one or two hex digits, separated by a single ':' each */
     {
         int nnum = 0;
+        int ngroups = 1;
         const char *p = mac_addr;
         int c;
 
@@ -664,15 +665,24 @@ mac_addr_safe(const char *mac_addr)
             }
             else if (c == ':')
             {
+                if (nnum == 0)
+                {
+                    return false;
+                }
                 nnum = 0;
+                ++ngroups;
             }
             else
             {
                 return false;
             }
         }
+
+        if (nnum == 0 || ngroups != OPENVPN_ETH_ALEN)
+        {
+            return false;
+        }
     }
 
-    /* error-checking is left to script invoked in lladdr.c */
     return true;
 }
