@@ -340,21 +340,24 @@ run_ping_tests()
         output "run IPv$proto ping tests ($want), $bytes byte packets..."
 
         echo "$cmd -b $bytes -C 20 -p 250 -q $fping_args $targetlist" >>$LOGDIR/$SUF:fping.out
-        $cmd -b $bytes -C 20 -p 250 -q $fping_args $targetlist >>$LOGDIR/$SUF:fping.out 2>&1
+        ping_result=$($cmd -b $bytes -C 20 -p 250 -q $fping_args $targetlist 2>&1)
+        rc=$?
+        printf '%s\n' "$ping_result" >>"$LOGDIR/$SUF:fping.out"
 
         # while OpenVPN is running, pings must succeed (want='want_ok')
         # before OpenVPN is up, pings must NOT succeed (want='want_fail')
 
-        rc=$?
-        if [ $rc = 0 ]; then                 # all ping OK
-            if [ $want = "want_fail" ]; then # not what we want
-                fail "IPv$proto ping test succeeded, but needs to *fail*."
-            fi
-        else                               # ping failed
-            if [ $want = "want_ok" ]; then # not what we wanted
-                fail "IPv$proto ping test ($bytes bytes) failed, but should succeed."
-            fi
+        if [ "$rc" = 0 ] && [ "$want" = "want_fail" ]; then
+            fail "IPv$proto ping test succeeded, but needs to *fail*."
+        elif [ "$rc" != 0 ] && [ "$want" = "want_ok" ]; then
+            fail "IPv$proto ping test ($bytes bytes) failed, but should succeed."
+        else
+            continue
         fi
+
+        # Show only this packet size's results. Both output paths use
+        # printf with the message as a format string.
+        output "$(printf '%s\n' "$ping_result" | sed 's/%/%%/g; s/\\/\\\\/g')"
     done
 }
 
