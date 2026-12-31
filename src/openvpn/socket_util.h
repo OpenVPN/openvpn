@@ -125,6 +125,21 @@ bool mac_addr_safe(const char *mac_addr);
 
 bool ipv6_addr_safe(const char *ipv6_text_addr);
 
+/**
+ * Check that a string is an IPv6 address with an optional "/bits" suffix.
+ *
+ * Nothing is resolved: a name, or an address of another family, is rejected.
+ * This is what the checks on pulled options need, since a server must not be
+ * able to make the client look up a name of the server's choosing.
+ *
+ * @param  ipv6_prefix_spec  the string to check, e.g. "2001:db8::/64"
+ * @param  netbits           if non-NULL, set to the bits of the suffix, or to
+ *                           64 when the spec carries no suffix
+ *
+ * @return true if the spec is a numeric IPv6 address with a valid suffix
+ */
+bool ipv6_addr_safe_hexplusbits(const char *ipv6_prefix_spec, unsigned int *netbits);
+
 /*
  * Transport protocol naming and other details.
  */

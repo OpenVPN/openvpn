@@ -599,6 +599,50 @@ ipv6_addr_safe(const char *ipv6_text_addr)
     }
 }
 
+bool
+ipv6_addr_safe_hexplusbits(const char *ipv6_prefix_spec, unsigned int *netbits)
+{
+    /* verify non-NULL */
+    if (!ipv6_prefix_spec)
+    {
+        return false;
+    }
+
+    /* split the address off the optional "/bits" suffix */
+    char addr[INET6_ADDRSTRLEN];
+    const char *sep = strchr(ipv6_prefix_spec, '/');
+    size_t addr_len = sep ? (size_t)(sep - ipv6_prefix_spec) : strlen(ipv6_prefix_spec);
+
+    if (addr_len >= sizeof(addr))
+    {
+        return false;
+    }
+    memcpy(addr, ipv6_prefix_spec, addr_len);
+    addr[addr_len] = '\0';
+
+    unsigned long bits = 64; /* the default of --route-ipv6 and --ifconfig-ipv6 */
+    if (sep)
+    {
+        char *endp;
+        bits = strtoul(sep + 1, &endp, 10);
+        if (*endp != '\0' || bits > 128)
+        {
+            return false;
+        }
+    }
+
+    if (!ipv6_addr_safe(addr))
+    {
+        return false;
+    }
+
+    if (netbits)
+    {
+        *netbits = (unsigned int)bits;
+    }
+    return true;
+}
+
 static bool
 dns_addr_safe(const char *addr)
 {
