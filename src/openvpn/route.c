@@ -132,65 +132,6 @@ add_bypass_address(struct route_bypass *rb, const in_addr_t a)
 }
 #endif
 
-struct route_option_list *
-new_route_option_list(struct gc_arena *a)
-{
-    struct route_option_list *ret;
-    ALLOC_OBJ_CLEAR_GC(ret, struct route_option_list, a);
-    ret->gc = a;
-    return ret;
-}
-
-struct route_ipv6_option_list *
-new_route_ipv6_option_list(struct gc_arena *a)
-{
-    struct route_ipv6_option_list *ret;
-    ALLOC_OBJ_CLEAR_GC(ret, struct route_ipv6_option_list, a);
-    ret->gc = a;
-    return ret;
-}
-
-/*
- * NOTE: structs are cloned/copied shallow by design.
- * The routes list from src will stay intact since it is allocated using
- * the options->gc. The cloned/copied lists will share this common tail
- * to avoid copying the data around between pulls. Pulled routes use
- * the c2->gc so they get freed immediately after a reconnect.
- */
-struct route_option_list *
-clone_route_option_list(const struct route_option_list *src, struct gc_arena *a)
-{
-    struct route_option_list *ret;
-    ALLOC_OBJ_GC(ret, struct route_option_list, a);
-    *ret = *src;
-    return ret;
-}
-
-struct route_ipv6_option_list *
-clone_route_ipv6_option_list(const struct route_ipv6_option_list *src, struct gc_arena *a)
-{
-    struct route_ipv6_option_list *ret;
-    ALLOC_OBJ_GC(ret, struct route_ipv6_option_list, a);
-    *ret = *src;
-    return ret;
-}
-
-void
-copy_route_option_list(struct route_option_list *dest, const struct route_option_list *src,
-                       struct gc_arena *a)
-{
-    *dest = *src;
-    dest->gc = a;
-}
-
-void
-copy_route_ipv6_option_list(struct route_ipv6_option_list *dest,
-                            const struct route_ipv6_option_list *src, struct gc_arena *a)
-{
-    *dest = *src;
-    dest->gc = a;
-}
-
 static bool
 is_route_parm_defined(const char *parm)
 {
@@ -313,7 +254,6 @@ init_route(struct route_ipv4 *r, struct addrinfo **network_list, const struct ro
     struct in_addr special = { 0 };
 
     CLEAR(*r);
-    r->option = ro;
 
     /* network */
     if (!is_route_parm_defined(ro->network))

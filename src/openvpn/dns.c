@@ -225,59 +225,6 @@ dns_options_verify(msglvl_t msglevel, const struct dns_options *o)
     return true;
 }
 
-static struct dns_domain *
-clone_dns_domains(const struct dns_domain *domain, struct gc_arena *gc)
-{
-    struct dns_domain *new_list = NULL;
-    struct dns_domain **new_entry = &new_list;
-
-    while (domain)
-    {
-        ALLOC_OBJ_CLEAR_GC(*new_entry, struct dns_domain, gc);
-        struct dns_domain *new_domain = *new_entry;
-        *new_domain = *domain;
-        new_entry = &new_domain->next;
-        domain = domain->next;
-    }
-
-    return new_list;
-}
-
-static struct dns_server *
-clone_dns_servers(const struct dns_server *server, struct gc_arena *gc)
-{
-    struct dns_server *new_list = NULL;
-    struct dns_server **new_entry = &new_list;
-
-    while (server)
-    {
-        ALLOC_OBJ_CLEAR_GC(*new_entry, struct dns_server, gc);
-        struct dns_server *new_server = *new_entry;
-        *new_server = *server;
-        new_server->domains = clone_dns_domains(server->domains, gc);
-        new_entry = &new_server->next;
-        server = server->next;
-    }
-
-    return new_list;
-}
-
-struct dns_options
-clone_dns_options(const struct dns_options *o, struct gc_arena *gc)
-{
-    struct dns_options clone;
-
-    memset(&clone, 0, sizeof(clone));
-    clone.search_domains = clone_dns_domains(o->search_domains, gc);
-    clone.servers = clone_dns_servers(o->servers, gc);
-    clone.servers_prepull = clone_dns_servers(o->servers_prepull, gc);
-    clone.updown = o->updown;
-    clone.updown_flags = o->updown_flags;
-    clone.from_dhcp = o->from_dhcp;
-
-    return clone;
-}
-
 void
 dns_options_preprocess_pull(struct dns_options *o)
 {

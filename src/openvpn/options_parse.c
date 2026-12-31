@@ -546,8 +546,16 @@ apply_push_options(struct context *c, struct options *options, struct buffer *bu
             return false; /* Cause push/pull error and stop push processing */
         }
 
-        if (parse_line(&line[i], p, SIZE(p) - 1, file, line_num, msglevel, &options->gc))
+        /* A route keeps pointers to its tokens. Give those tokens the same
+         * lifetime as the list, including when no static routes exist.
+         * Other options may be referenced across a soft restart. */
+        struct gc_arena tokens = gc_new();
+        if (parse_line(&line[i], p, SIZE(p) - 1, file, line_num, msglevel, &tokens))
         {
+            const bool route = streq(p[0], "route") || streq(p[0], "route-ipv6")
+                               || streq(p[0], "client-nat");
+            gc_transfer(route && options->pre_connect ? &options->pull_gc : &options->gc,
+                        &tokens);
             if (!is_update)
             {
                 add_option(options, p, false, file, line_num, 0, msglevel, permission_mask,
@@ -569,6 +577,7 @@ apply_push_options(struct context *c, struct options *options, struct buffer *bu
                               option_types_found, es);
             }
         }
+        gc_free(&tokens);
     }
     return true;
 }

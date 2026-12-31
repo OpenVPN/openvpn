@@ -115,6 +115,7 @@ struct dns_options
     struct dns_domain *search_domains;
     struct dns_server *servers_prepull;
     struct dns_server *servers;
+    /* DNS additions can be replaced by PUSH_UPDATE within a connection. */
     struct gc_arena gc;
     const char *updown;
     enum dns_updown_flags updown_flags;
@@ -170,7 +171,8 @@ bool dns_server_addr_parse(struct dns_server *server, const char *addr);
 bool dns_options_verify(msglvl_t msglevel, const struct dns_options *o);
 
 /**
- * Makes a deep copy of the passed DNS options.
+ * Copy mutable DNS lists into gc. Strings remain owned by the configuration.
+ * The returned value does not take ownership of gc.
  *
  * @param   o           Pointer to the DNS options to clone
  * @param   gc          Pointer to the gc_arena to use for the clone
