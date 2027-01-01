@@ -641,7 +641,8 @@ multi_close_instance(struct multi_context *m, struct multi_instance *mi, bool sh
 {
     ASSERT(!mi->halt);
     mi->halt = true;
-    bool is_dgram = proto_is_dgram(mi->context.c2.link_sockets[0]->info.proto);
+    bool is_dgram = mi->context.c2.link_sockets && mi->context.c2.link_sockets[0]
+                    && proto_is_dgram(mi->context.c2.link_sockets[0]->info.proto);
 
     dmsg(D_MULTI_DEBUG, "MULTI: multi_close_instance called");
 
@@ -687,7 +688,7 @@ multi_close_instance(struct multi_context *m, struct multi_instance *mi, bool sh
         }
 #endif
 
-        if (mi->context.c2.tls_multi->rx_peer_id != MAX_PEER_ID)
+        if (mi->context.c2.tls_multi && mi->context.c2.tls_multi->rx_peer_id != MAX_PEER_ID)
         {
             m->instances[mi->context.c2.tls_multi->rx_peer_id] = NULL;
 
@@ -711,7 +712,7 @@ multi_close_instance(struct multi_context *m, struct multi_instance *mi, bool sh
             mi->did_iroutes = false;
         }
 
-        if (!is_dgram)
+        if (!is_dgram && mi->context.c2.link_sockets)
         {
             multi_tcp_dereference_instance(m->multi_io, mi);
         }
@@ -725,8 +726,9 @@ multi_close_instance(struct multi_context *m, struct multi_instance *mi, bool sh
 
     /* A client that failed in multi_client_connect_late_setup() is in
      * CAS_FAILED, but its client-connect handlers did succeed */
-    if (mi->context.c2.tls_multi->multi_state >= CAS_CONNECT_DONE
-        || (mi->did_client_connect && mi->context.c2.tls_multi->multi_state == CAS_FAILED))
+    if (mi->context.c2.tls_multi
+        && (mi->context.c2.tls_multi->multi_state >= CAS_CONNECT_DONE
+            || (mi->did_client_connect && mi->context.c2.tls_multi->multi_state == CAS_FAILED)))
     {
         multi_client_disconnect_script(mi);
     }
