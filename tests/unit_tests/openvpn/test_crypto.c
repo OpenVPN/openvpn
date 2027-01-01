@@ -968,6 +968,114 @@ test_siphash_openssl(void **state)
 #pragma GCC diagnostic pop
 #endif
 
+static void
+test_mss_fixup_ipv4_short_ihl(void **state)
+{
+    /* Crafted 40-byte IPv4 packet with IHL=0 (version_len=0x40), protocol=TCP,
+     * tot_len=40, frag_off=0. With IHL=0, mss_fixup_ipv4() would treat the IPv4
+     * header itself as the TCP header: offset 12 (saddr[0]) as doff_res (0x60 ->
+     * 24-byte TCP header), offset 13 (saddr[1]) as flags (SYN=0x02), offsets
+     * 16..17 (daddr[0..1]) as TCP checksum, and offsets 20..23 as TCP MSS option
+     * (kind=2, len=4, mss=0xffff). */
+    uint8_t short_ihl_pkt[40] = {
+        0x40,
+        0x00,
+        0x00,
+        0x28, /* version=4, IHL=0, TOS=0, tot_len=40 */
+        0x00,
+        0x00,
+        0x00,
+        0x00, /* id=0, frag_off=0 */
+        0x40,
+        0x06,
+        0x00,
+        0x00, /* ttl=64, protocol=TCP(6), check=0 */
+        0x60,
+        0x02,
+        0x00,
+        0x01, /* saddr: bytes 12..13 match doff=6, SYN */
+        0x0a,
+        0x08,
+        0x00,
+        0x02, /* daddr: bytes 16..17 overlap tc->check */
+        0x02,
+        0x04,
+        0xff,
+        0xff, /* TCP MSS option = 65535 */
+    };
+    uint8_t expected[sizeof(short_ihl_pkt)];
+    memcpy(expected, short_ihl_pkt, sizeof(short_ihl_pkt));
+
+    for (uint8_t ihl = 0; ihl < 5; ihl++)
+    {
+        struct buffer buf;
+        buf_set_write(&buf, short_ihl_pkt, sizeof(short_ihl_pkt));
+        buf.len = (int)sizeof(short_ihl_pkt);
+        short_ihl_pkt[0] = (uint8_t)(0x40 | ihl);
+        expected[0] = short_ihl_pkt[0];
+
+        mss_fixup_ipv4(&buf, 1200);
+        assert_memory_equal(short_ihl_pkt, expected, sizeof(short_ihl_pkt));
+    }
+
+    /* Sanity check: a valid IHL=5 IPv4 TCP SYN packet still has its MSS clamped. */
+    uint8_t valid_pkt[44] = {
+        0x45,
+        0x00,
+        0x00,
+        0x2c, /* version=4, IHL=5, tot_len=44 */
+        0x00,
+        0x00,
+        0x00,
+        0x00, /* id=0, frag_off=0 */
+        0x40,
+        0x06,
+        0x00,
+        0x00, /* ttl=64, protocol=TCP(6) */
+        0x0a,
+        0x08,
+        0x00,
+        0x01, /* saddr */
+        0x0a,
+        0x08,
+        0x00,
+        0x02, /* daddr */
+        0x04,
+        0xd2,
+        0x00,
+        0x50, /* sport, dport */
+        0x00,
+        0x00,
+        0x00,
+        0x01, /* seq */
+        0x00,
+        0x00,
+        0x00,
+        0x00, /* ack */
+        0x60,
+        0x02,
+        0xff,
+        0xff, /* doff=6 (24 bytes), SYN, win */
+        0x12,
+        0x34,
+        0x00,
+        0x00, /* check, urg */
+        0x02,
+        0x04,
+        0x05,
+        0xb4, /* MSS option = 1460 (0x05b4) */
+    };
+    struct buffer vbuf;
+    buf_set_write(&vbuf, valid_pkt, sizeof(valid_pkt));
+    vbuf.len = (int)sizeof(valid_pkt);
+    valid_pkt[0] = 0x45;
+
+    mss_fixup_ipv4(&vbuf, 1200);
+    /* Clamped MSS = 1200 (0x04b0) */
+    assert_int_equal(valid_pkt[42], 0x04);
+    assert_int_equal(valid_pkt[43], 0xb0);
+}
+
 int
 main(void)
 {
@@ -983,6 +1091,7 @@ main(void)
         cmocka_unit_test(crypto_test_hmac),
         cmocka_unit_test(test_occ_mtu_calculation),
         cmocka_unit_test(test_mssfix_mtu_calculation),
+        cmocka_unit_test(test_mss_fixup_ipv4_short_ihl),
         cmocka_unit_test(crypto_test_aead_limits),
         cmocka_unit_test(crypto_test_hkdf_expand_testa1),
         cmocka_unit_test(crypto_test_hkdf_expand_testa2),
