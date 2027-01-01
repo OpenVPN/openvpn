@@ -2454,47 +2454,50 @@ multi_client_connect_late_setup(struct multi_context *m, struct multi_instance *
 
     /* dco peer has been added, it is now safe for Windows to add iroutes */
 
-    /*
-     * For routed tunnels, set up internal route to endpoint
-     * plus add all iroute routes.
-     */
-    if (TUNNEL_TYPE(mi->context.c1.tuntap) == DEV_TYPE_TUN)
+    if (mi->context.c2.tls_multi->multi_state == CAS_CONNECT_DONE)
     {
-        if (mi->context.c2.push_ifconfig_defined)
-        {
-            multi_learn_in_addr_t(m, mi, mi->context.c2.push_ifconfig_local, -1, true);
-            msg(D_MULTI_LOW, "MULTI: primary virtual IP for %s: %s",
-                multi_instance_string(mi, false, &gc),
-                print_in_addr_t(mi->context.c2.push_ifconfig_local, 0, &gc));
-        }
-
-        if (mi->context.c2.push_ifconfig_ipv6_defined)
-        {
-            multi_learn_in6_addr(m, mi, mi->context.c2.push_ifconfig_ipv6_local, -1, true);
-            /* TODO: find out where addresses are "unlearned"!! */
-            const char *ifconfig_local_ipv6 =
-                print_in6_addr(mi->context.c2.push_ifconfig_ipv6_local, 0, &gc);
-            msg(D_MULTI_LOW, "MULTI: primary virtual IPv6 for %s: %s",
-                multi_instance_string(mi, false, &gc), ifconfig_local_ipv6);
-        }
-
-        /* add routes locally, pointing to new client, if
-         * --iroute options have been specified */
-        multi_add_iroutes(m, mi);
-
         /*
-         * iroutes represent subnets which are "owned" by a particular
-         * client.  Therefore, do not actually push a route to a client
-         * if it matches one of the client's iroutes.
+         * For routed tunnels, set up internal route to endpoint
+         * plus add all iroute routes.
          */
-        remove_iroutes_from_push_route_list(&mi->context.options);
-    }
-    else if (mi->context.options.iroutes)
-    {
-        msg(D_MULTI_ERRORS,
-            "MULTI: --iroute options rejected for %s -- iroute "
-            "only works with tun-style tunnels",
-            multi_instance_string(mi, false, &gc));
+        if (TUNNEL_TYPE(mi->context.c1.tuntap) == DEV_TYPE_TUN)
+        {
+            if (mi->context.c2.push_ifconfig_defined)
+            {
+                multi_learn_in_addr_t(m, mi, mi->context.c2.push_ifconfig_local, -1, true);
+                msg(D_MULTI_LOW, "MULTI: primary virtual IP for %s: %s",
+                    multi_instance_string(mi, false, &gc),
+                    print_in_addr_t(mi->context.c2.push_ifconfig_local, 0, &gc));
+            }
+
+            if (mi->context.c2.push_ifconfig_ipv6_defined)
+            {
+                multi_learn_in6_addr(m, mi, mi->context.c2.push_ifconfig_ipv6_local, -1, true);
+                /* TODO: find out where addresses are "unlearned"!! */
+                const char *ifconfig_local_ipv6 =
+                    print_in6_addr(mi->context.c2.push_ifconfig_ipv6_local, 0, &gc);
+                msg(D_MULTI_LOW, "MULTI: primary virtual IPv6 for %s: %s",
+                    multi_instance_string(mi, false, &gc), ifconfig_local_ipv6);
+            }
+
+            /* add routes locally, pointing to new client, if
+             * --iroute options have been specified */
+            multi_add_iroutes(m, mi);
+
+            /*
+             * iroutes represent subnets which are "owned" by a particular
+             * client.  Therefore, do not actually push a route to a client
+             * if it matches one of the client's iroutes.
+             */
+            remove_iroutes_from_push_route_list(&mi->context.options);
+        }
+        else if (mi->context.options.iroutes)
+        {
+            msg(D_MULTI_ERRORS,
+                "MULTI: --iroute options rejected for %s -- iroute "
+                "only works with tun-style tunnels",
+                multi_instance_string(mi, false, &gc));
+        }
     }
 
     /* send push reply if ready */
