@@ -1129,11 +1129,17 @@ static void
 key_print(const struct key *key, const struct key_type *kt, const char *prefix)
 {
     struct gc_arena gc = gc_new();
-    dmsg(D_SHOW_KEY_SOURCE, "%s (cipher, %s, %u bits): %s", prefix, cipher_kt_name(kt->cipher),
-         cipher_kt_key_size(kt->cipher) * 8,
-         format_hex(key->cipher, cipher_kt_key_size(kt->cipher), 0, &gc));
-    dmsg(D_SHOW_KEY_SOURCE, "%s (hmac, %s, %d bits): %s", prefix, md_kt_name(kt->digest),
-         md_kt_size(kt->digest) * 8, format_hex(key->hmac, md_kt_size(kt->digest), 0, &gc));
+    if (cipher_defined(kt->cipher))
+    {
+        dmsg(D_SHOW_KEY_SOURCE, "%s (cipher, %s, %u bits): %s", prefix, cipher_kt_name(kt->cipher),
+             cipher_kt_key_size(kt->cipher) * 8,
+             format_hex(key->cipher, cipher_kt_key_size(kt->cipher), 0, &gc));
+    }
+    if (md_defined(kt->digest))
+    {
+        dmsg(D_SHOW_KEY_SOURCE, "%s (hmac, %s, %d bits): %s", prefix, md_kt_name(kt->digest),
+             md_kt_size(kt->digest) * 8, format_hex(key->hmac, md_kt_size(kt->digest), 0, &gc));
+    }
     gc_free(&gc);
 }
 /**
