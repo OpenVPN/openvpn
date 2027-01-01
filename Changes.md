@@ -64,6 +64,16 @@
   `--tls-crypt-v2 keyfile allow-noncookie` or `--compat-mode 2.5.0` if you still
   need to support such clients.
 
+## Deprecated features
+
+* **`management` on a TCP port without a password file**
+
+  Anyone who can connect to the port controls OpenVPN. This includes other
+  local users, and web pages that make a browser send requests to a local
+  port. OpenVPN 2.8 still accepts such a configuration with a warning, support
+  for it will be removed in OpenVPN 2.9. Add a password file to `--management`
+  or use a unix domain socket.
+
 ## Maintainer-visible changes
 
 - The configure-time option `--enable-debug` is no longer  available
